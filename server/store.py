@@ -47,6 +47,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "block_installs": True,
     "screenshot_interval": 5,
     "telegram_alert_blocked_apps": True,
+    "remote_access": False,
 }
 
 

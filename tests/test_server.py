@@ -4,16 +4,23 @@ from fastapi.testclient import TestClient
 from server.app import create_app
 
 CFG = {
-    "dashboard_password": "rahsia123",
+    "dashboard_password_hash": None,  # diisi di bawah
     "agent_token": "svc-token",
     "ui_token": "ui-token",
     "db_path": ":memory:",
 }
 
 
+from server.config import hash_password
+
+CFG["dashboard_password_hash"] = hash_password("rahsia123")
+CFG["install_code"] = "123456"
+
+
 @pytest.fixture()
-def client():
-    app = create_app(dict(CFG), enable_telegram=False)
+def client(tmp_path):
+    app = create_app(dict(CFG), enable_telegram=False, enable_network=False,
+                     downloads_dir=tmp_path, app_dir=tmp_path)
     with TestClient(app) as c:
         yield c
 

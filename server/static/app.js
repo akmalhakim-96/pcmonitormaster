@@ -8,7 +8,7 @@ const S = {
   events: [],
   requests: [],
   links: [],
-  telegram: false,
+  system: {},
   selecting: false,
   selected: new Set(),
   focusPc: null,
@@ -98,6 +98,7 @@ function targetLabel() {
 // ================= Log masuk =================
 function showLogin() {
   $("#app").classList.add("hidden");
+  $("#setup").classList.add("hidden");
   $("#login").classList.remove("hidden");
   if (S.ws) { S.ws.onclose = null; S.ws.close(); S.ws = null; }
 }
@@ -123,6 +124,7 @@ $("#logoutBtn").addEventListener("click", async () => {
 async function start() {
   const st = await api("/api/state");
   $("#login").classList.add("hidden");
+  $("#setup").classList.add("hidden");
   $("#app").classList.remove("hidden");
   S.pcs = new Map(st.pcs.map((p) => [p.name, p]));
   S.thumbs = Object.fromEntries(Object.entries(st.thumbs).map(([k, v]) => [k, v.data]));
@@ -130,7 +132,7 @@ async function start() {
   S.events = st.events;
   S.requests = st.install_requests;
   S.links = st.links;
-  S.telegram = st.telegram;
+  S.system = st.system;
   renderAll();
   connectWs();
 }
@@ -208,6 +210,9 @@ function onMessage(m) {
       S.links = m.links;
       renderLinks();
       break;
+    case "system":
+      setSystem(m.system);
+      break;
   }
 }
 
@@ -229,6 +234,7 @@ function renderAll() {
   renderEvents();
   renderSettingsForm();
   renderSettingsState();
+  renderSystem();
 }
 
 function renderCounts() {
@@ -385,9 +391,6 @@ function renderSettingsForm() {
     f.elements[key].checked = !!S.settings[key];
   }
   f.elements.screenshot_interval.value = S.settings.screenshot_interval;
-  $("#tgStatus").textContent = S.telegram
-    ? "✅ Bot Telegram aktif. Alert dan butang Proceed/Tolak dihantar ke Telegram cikgu."
-    : "⚠️ Telegram belum disetkan. Lihat panduan (server/config.json).";
 }
 
 function renderSettingsState() {
@@ -424,6 +427,175 @@ $("#globalFull").addEventListener("change", async (e) => {
   }
   try { await api("/api/full_access", { targets: "*", on }); toast(on ? "🔓 Full Access dihidupkan" : "🔒 Sekatan dihidupkan semula"); }
   catch (err) { toast(err.message); e.target.checked = !on; }
+});
+
+// ================= Tetapan sistem =================
+function setSystem(sys) {
+  if (!sys) return;
+  if (!S.system?.ts || sys.ts >= S.system.ts) S.system = sys;
+  renderSystem();
+}
+
+const qrImg = (text) => `<div class="qr"><img alt="Kod QR" src="/api/qr.svg?text=${encodeURIComponent(text)}"></div>`;
+
+function renderSystem() {
+  const sys = S.system || {};
+  if (!sys.lan_url) return;
+  const pasangUrl = sys.lan_url + "/pasang";
+
+  // --- App phone ---
+  $("#phoneBox").innerHTML = (sys.downloads?.android ? `
+      <ol class="steps">
+        <li>Imbas QR ini dengan <b>kamera phone</b> (phone mesti dalam WiFi sekolah) dan muat turun <b>app Android</b>.</li>
+      </ol>
+      ${qrImg(pasangUrl)}
+      <ol class="steps" start="2">
+        <li>Buka app <b>PC Monitor</b>, tekan <b>Imbas QR</b>, dan imbas QR di bawah.</li>
+      </ol>` : `<p class="muted small">Imbas QR ini di app PC Monitor (Android).</p>`) + `
+      <div class="qr"><img alt="QR sambung app" src="/api/phone_qr.svg?ts=${Date.now() >> 16}"></div>
+      <p class="muted small">iPhone / phone lain: buka <span class="url-box">${esc(sys.lan_url)}</span> dalam browser,
+        kemudian pilih <b>Add to Home Screen</b>.</p>`;
+
+  // --- PC pelajar ---
+  $("#pelajarBox").innerHTML = `
+      <p class="small">Kod pemasangan:</p>
+      <div class="code">${esc(sys.install_code)}</div>
+      <ol class="steps">
+        <li>Di PC pelajar, log masuk sebagai <b>Administrator</b>.</li>
+        <li>Buka Chrome dan pergi ke <span class="url-box">${esc(pasangUrl)}</span></li>
+        <li>Muat turun &amp; jalankan <b>Setup PC Pelajar</b>, kemudian masukkan kod di atas.</li>
+      </ol>
+      ${sys.downloads?.pelajar ? "" : `<p class="warn-text small">Fail setup pelajar tiada dalam pemasangan ini.</p>`}
+      <div class="row"><button class="btn" data-sys="newcode">🔄 Tukar kod</button></div>`;
+
+  // --- Telegram ---
+  const tg = sys.telegram || {};
+  let tgHtml;
+  if (tg.linked) {
+    tgHtml = `<p class="ok-text">✅ Disambung${tg.username ? ` ke @${esc(tg.username)}` : ""}</p>
+      <p class="muted small">Alert, permohonan install (Proceed/Tolak) dan link luar sekolah dihantar ke Telegram cikgu.</p>
+      <div class="row"><button class="btn" data-sys="tgtest">🔔 Hantar ujian</button>
+        <button class="btn" data-sys="tgrelink">Tukar akaun</button>
+        <button class="btn danger" data-sys="tgremove">Buang</button></div>`;
+  } else if (tg.configured) {
+    const link = tg.username ? `https://t.me/${encodeURIComponent(tg.username)}` : "";
+    tgHtml = tg.linking ? `
+      <p class="warn-text">⏳ Menunggu anda tekan START di Telegram…</p>
+      <ol class="steps"><li>Buka bot anda di Telegram${tg.username ? ` (@${esc(tg.username)})` : ""}.</li>
+        <li>Tekan <b>START</b> (atau hantar <code>/start</code>).</li></ol>
+      ${link ? `<div class="row"><a class="btn primary" href="${link}" target="_blank" rel="noopener">Buka Telegram</a></div>
+      ${qrImg(link)}` : ""}` : `
+      <p class="muted">Bot disediakan tetapi belum disambung.</p>
+      <div class="row"><button class="btn primary" data-sys="tgrelink">Sambung</button>
+        <button class="btn danger" data-sys="tgremove">Buang</button></div>`;
+  } else {
+    tgHtml = `
+      <ol class="steps">
+        <li>Di phone, buka Telegram dan cari <b>@BotFather</b>.</li>
+        <li>Hantar <code>/newbot</code> dan ikut arahan (beri nama, contoh <i>Makmal Cikgu Bot</i>).</li>
+        <li>Salin <b>token</b> yang diberi dan paste di bawah.</li>
+      </ol>
+      <form id="tgForm" class="row">
+        <input name="token" placeholder="Contoh: 7123456789:AAH…" required autocomplete="off">
+        <button class="btn primary" type="submit">Sambung</button>
+      </form>`;
+  }
+  $("#tgBox").innerHTML = tgHtml;
+
+  // --- Akses luar ---
+  let rHtml;
+  if (!sys.remote_available) {
+    rHtml = `<p class="muted small">Komponen akses luar tidak dipasang.</p>`;
+  } else {
+    rHtml = `<label class="switch"><input type="checkbox" data-sys="remote" ${sys.remote_access ? "checked" : ""}>
+        <span class="slider"></span><span class="switch-label">Benarkan akses dari luar sekolah</span></label>`;
+    if (sys.remote_access && sys.remote_url) {
+      rHtml += `<div class="url-box">${esc(sys.remote_url)}</div>
+        <div class="row"><button class="btn" data-sys="copyremote">📋 Salin link</button></div>
+        <p class="muted small">Link ini bertukar bila PC guru dihidupkan semula. App phone &amp; mesej yang dipin di
+        Telegram dikemas kini secara automatik.</p>`;
+    } else if (sys.remote_access) {
+      rHtml += `<p class="warn-text small">⏳ Sedang menyambung ke internet…</p>`;
+    } else {
+      rHtml += `<p class="muted small">Bila dihidupkan, dashboard boleh dibuka dari rumah melalui link https yang selamat.</p>`;
+    }
+  }
+  $("#remoteBox").innerHTML = rHtml;
+}
+
+$("#tab-settings").addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-sys]");
+  if (!el || el.tagName === "INPUT") return;
+  const act = el.dataset.sys;
+  try {
+    if (act === "newcode") {
+      if (!confirm("Tukar kod pemasangan? Kod lama tidak boleh digunakan lagi.")) return;
+      setSystem(await api("/api/install_code/new", {}));
+    } else if (act === "tgtest") {
+      await api("/api/telegram/test", {});
+      toast("🔔 Mesej ujian dihantar");
+    } else if (act === "tgrelink") {
+      setSystem(await api("/api/telegram", {}));
+    } else if (act === "tgremove") {
+      if (!confirm("Buang sambungan Telegram?")) return;
+      setSystem(await api("/api/telegram/remove", {}));
+    } else if (act === "copyremote") {
+      await navigator.clipboard.writeText(S.system.remote_url);
+      toast("📋 Link disalin");
+    }
+    renderSystem();
+  } catch (err) { toast(err.message); }
+});
+
+$("#tab-settings").addEventListener("change", async (e) => {
+  if (e.target.dataset.sys !== "remote") return;
+  const on = e.target.checked;
+  try { setSystem(await api("/api/remote", { on })); }
+  catch (err) { toast(err.message); e.target.checked = !on; }
+});
+
+$("#tab-settings").addEventListener("submit", async (e) => {
+  if (e.target.id !== "tgForm") return;
+  e.preventDefault();
+  const btn = e.target.querySelector("button");
+  btn.disabled = true;
+  btn.textContent = "Menyemak…";
+  try { setSystem(await api("/api/telegram", { token: e.target.elements.token.value.trim() })); }
+  catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Sambung"; }
+});
+
+$("#passForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api("/api/password", { old: f.elements.old.value, new: f.elements.new.value });
+    f.reset();
+    toast("🔑 Password ditukar. Peranti lain perlu log masuk semula.");
+  } catch (err) { toast(err.message); }
+});
+
+// ================= Setup pertama =================
+function showSetup(local) {
+  $("#app").classList.add("hidden");
+  $("#login").classList.add("hidden");
+  $("#setup").classList.remove("hidden");
+  $("#setupForm").classList.toggle("hidden", !local);
+  $("#setupRemote").classList.toggle("hidden", local);
+}
+
+$("#setupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#setupError").textContent = "";
+  if ($("#setupPass").value !== $("#setupPass2").value) {
+    $("#setupError").textContent = "Password tidak sama";
+    return;
+  }
+  try {
+    await api("/api/setup", { password: $("#setupPass").value });
+    await start();
+    $$(".tabs button").find((b) => b.dataset.tab === "settings").click();
+    toast("✅ Siap! Sambungkan Telegram dan app phone di sini.");
+  } catch (err) { $("#setupError").textContent = err.message; }
 });
 
 // ================= Tindakan =================
@@ -557,6 +729,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
   const params = new URLSearchParams(location.search);
   const shared = params.get("url") || (params.get("text") || "").match(/https?:\/\/\S+/)?.[0];
   try {
+    const st = await fetch("/api/setup_status").then((r) => r.json());
+    if (st.needs_setup) { showSetup(st.local); return; }
     await start();
     if (shared) {
       history.replaceState(null, "", "/");

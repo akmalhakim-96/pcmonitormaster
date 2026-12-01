@@ -1,6 +1,6 @@
 """PC Monitor Master - server web app.
 
-Jalankan:  python -m server            (atau start_server.bat di PC guru)
+Jalankan:  python -m server   (atau PCMonitorMasterServer.exe selepas dipasang)
 """
 from __future__ import annotations
 
@@ -20,36 +20,16 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSoc
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import config as C
+from .network import Tunnel, find_cloudflared, start_discovery
 from .policy import build_policy, normalize_url
 from .store import Store
 from .telegram_bot import TelegramBot, esc
 
 log = logging.getLogger("pcmm")
-BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "static"
-CONFIG_PATH = BASE_DIR / "config.json"
 SESSION_COOKIE = "pcmm_session"
 SESSION_TTL = 30 * 86400
 APP_ALERT_COOLDOWN = 300  # saat; elak spam alert untuk app yang sama
-
-
-def load_config(path: Path = CONFIG_PATH) -> dict[str, Any]:
-    """Baca config.json. Jika tiada, cipta satu dengan password & token rawak."""
-    if not path.exists():
-        cfg = {
-            "dashboard_password": secrets.token_urlsafe(9),
-            "agent_token": secrets.token_urlsafe(24),
-            "ui_token": secrets.token_urlsafe(24),
-            "telegram_bot_token": "",
-            "telegram_chat_id": "",
-            "db_path": "pcmm.db",
-        }
-        path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-        print("=" * 60)
-        print("config.json baharu dicipta di", path)
-        print("Password dashboard :", cfg["dashboard_password"])
-        print("=" * 60)
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 class Hub:
@@ -65,6 +45,7 @@ class Hub:
         self.live_mode: dict[str, tuple] = {}
         self.tg_messages: dict[str, int] = {}
         self.app_alerts: dict[tuple[str, str], float] = {}
+        self.remote_url: str | None = None
 
     # ---------- utiliti ----------
     def pc(self, name: str) -> dict[str, Any]:
@@ -314,37 +295,169 @@ def _natural_key(name: str) -> list[Any]:
     return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", name)]
 
 
+
+
 # =====================================================================
-def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = True) -> FastAPI:
-    cfg = config if config is not None else load_config()
-    db_path = Path(cfg.get("db_path", "pcmm.db"))
-    if str(db_path) != ":memory:" and not db_path.is_absolute():
-        db_path = BASE_DIR / db_path
+DOWNLOAD_FILES = {
+    "pelajar": "PCMM-Pelajar-Setup.exe",
+    "android": "PCMonitorMaster.apk",
+}
+MIN_PASSWORD = 6
+
+
+def create_app(
+    config: dict[str, Any] | None = None,
+    enable_telegram: bool = True,
+    enable_network: bool = True,
+    downloads_dir: Path | None = None,
+    app_dir: Path | None = None,
+) -> FastAPI:
+    if isinstance(config, C.Config):
+        cfg = config
+    elif config is not None:
+        cfg = C.Config(config)
+    else:
+        cfg = C.load_config()
+    cfg.setdefault("install_code", C.new_install_code())
+    data_dir = cfg.path.parent if cfg.path else C.default_data_dir()
+    downloads = Path(downloads_dir) if downloads_dir else C.DOWNLOADS_DIR
+    app_dir = Path(app_dir) if app_dir else C.APP_DIR
+    port = int(cfg.get("port", 8000))
+    db_path = str(cfg.get("db_path", "pcmm.db"))
+    if db_path != ":memory:" and not Path(db_path).is_absolute():
+        db_path = str(data_dir / db_path)
     store = Store(db_path)
-    telegram = None
-    if enable_telegram and cfg.get("telegram_bot_token"):
-        telegram = TelegramBot(cfg["telegram_bot_token"], cfg.get("telegram_chat_id"))
-    hub = Hub(store, telegram)
+    hub = Hub(store, None)
     sessions: dict[str, float] = {}
-    login_failures: dict[str, list[float]] = {}
+    failures: dict[str, list[float]] = {}
+    net: dict[str, Any] = {"tunnel": None, "discovery": None}
+
+    # ---------- Telegram ----------
+    def make_bot() -> TelegramBot | None:
+        token = cfg.get("telegram_bot_token")
+        if not (enable_telegram and token):
+            return None
+        bot = TelegramBot(token, cfg.get("telegram_chat_id"))
+        bot.on_callback = handle_tg_callback
+        bot.on_command = handle_tg_command
+        bot.on_link = on_tg_link
+        return bot
+
+    async def start_bot(announce: bool = True) -> None:
+        if hub.telegram:
+            await hub.telegram.stop()
+        hub.telegram = make_bot()
+        if not hub.telegram:
+            return
+        hub.telegram.start()
+        try:
+            await hub.telegram.get_me()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Token Telegram bermasalah: %s", exc)
+        if announce:
+            await hub.telegram.send("✅ PC Monitor Master telah dihidupkan. Taip /help untuk arahan.")
+        if hub.remote_url:
+            await publish_remote()
+
+    async def on_tg_link(chat_id: str) -> None:
+        cfg.update_and_save(telegram_chat_id=chat_id, telegram_pinned_id=None)
+        await broadcast_system()
+        await publish_remote()
+
+    async def publish_remote() -> None:
+        if not (hub.telegram and hub.telegram.chat_id):
+            return
+        url = hub.remote_url
+        text = (f"🌐 <b>Link dashboard (luar sekolah)</b>\n{esc(url)}\n\n"
+                f"<i>Mesej ini dikemas kini automatik bila link bertukar.</i>"
+                if url else "🌐 Akses luar sekolah: <b>tidak aktif</b>")
+        msg_id = await hub.telegram.set_pinned(text, cfg.get("telegram_pinned_id"))
+        if msg_id and msg_id != cfg.get("telegram_pinned_id"):
+            cfg.update_and_save(telegram_pinned_id=msg_id)
+
+    # ---------- akses luar sekolah ----------
+    async def on_remote_url(url: str | None) -> None:
+        hub.remote_url = url
+        await broadcast_system()
+        await publish_remote()
+
+    def set_remote(on: bool) -> None:
+        tunnel: Tunnel | None = net["tunnel"]
+        if on:
+            exe = find_cloudflared(app_dir)
+            if not exe:
+                raise HTTPException(400, "Komponen akses luar (cloudflared) tidak dijumpai")
+            if tunnel is None:
+                tunnel = net["tunnel"] = Tunnel(exe, port, on_remote_url)
+            tunnel.start()
+        elif tunnel:
+            tunnel.stop()
+
+    def system_info() -> dict[str, Any]:
+        bot = hub.telegram
+        return {
+            "ts": time.monotonic(),  # dashboard abaikan maklumat yang lebih lama
+            "lan_url": f"http://{C.lan_ip()}:{port}",
+            "remote_url": hub.remote_url,
+            "remote_access": store.get_settings()["remote_access"],
+            "remote_available": find_cloudflared(app_dir) is not None,
+            "install_code": cfg["install_code"],
+            "telegram": {
+                "configured": bool(bot),
+                "username": bot.username if bot else None,
+                "linked": bool(bot and bot.chat_id),
+                "linking": bool(bot and not bot.chat_id and bot.link_until > time.time()),
+            },
+            "downloads": {k: (downloads / v).is_file() for k, v in DOWNLOAD_FILES.items()},
+        }
+
+    async def broadcast_system() -> None:
+        await hub.broadcast({"type": "system", "system": system_info()})
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        if telegram:
-            telegram.on_callback = handle_tg_callback
-            telegram.on_command = handle_tg_command
-            telegram.start()
-            await telegram.send("✅ PC Monitor Master telah dihidupkan. Taip /help untuk arahan.")
+        await start_bot()
+        if enable_network:
+            net["discovery"] = await start_discovery(port)
+            if store.get_settings()["remote_access"]:
+                try:
+                    set_remote(True)
+                except HTTPException as exc:
+                    log.warning(exc.detail)
         store.prune_events()
         yield
-        if telegram:
-            await telegram.stop()
+        if net["discovery"]:
+            net["discovery"].close()
+        if net["tunnel"]:
+            net["tunnel"].stop()
+        if hub.telegram:
+            await hub.telegram.stop()
 
     app = FastAPI(title="PC Monitor Master", lifespan=lifespan)
     app.state.hub = hub
     app.state.store = store
+    app.state.config = cfg
 
     # ---------- auth ----------
+    def client_ip(request: Request) -> str:
+        return request.client.host if request.client else "?"
+
+    def is_local(request: Request) -> bool:
+        """Benar hanya jika dibuka terus di PC guru (bukan melalui terowong internet)."""
+        if request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for"):
+            return False
+        return client_ip(request) in ("127.0.0.1", "::1", "localhost", "testclient")
+
+    def rate_limited(key: str, limit: int, window: int = 600) -> bool:
+        now = time.time()
+        recent = [t for t in failures.get(key, []) if now - t < window]
+        failures[key] = recent
+        return len(recent) >= limit
+
+    def record_failure(key: str) -> int:
+        failures.setdefault(key, []).append(time.time())
+        return len(failures[key])
+
     def is_logged_in(token: str | None) -> bool:
         if not token:
             return False
@@ -358,34 +471,72 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
         if not is_logged_in(request.cookies.get(SESSION_COOKIE)):
             raise HTTPException(401, "Sila log masuk")
 
-    @app.post("/api/login")
-    async def login(request: Request, response: Response):
-        ip = request.client.host if request.client else "?"
-        now = time.time()
-        recent = [t for t in login_failures.get(ip, []) if now - t < 600]
-        if len(recent) >= 5:
-            raise HTTPException(429, "Terlalu banyak cubaan. Cuba lagi dalam 10 minit.")
-        body = await request.json()
-        password = str(body.get("password", ""))
-        if not hmac.compare_digest(password.encode(), str(cfg["dashboard_password"]).encode()):
-            recent.append(now)
-            login_failures[ip] = recent
-            if telegram and len(recent) >= 3:
-                await telegram.send(f"⚠️ {len(recent)} cubaan log masuk dashboard gagal (IP {esc(ip)}).")
-            raise HTTPException(401, "Password salah")
-        login_failures.pop(ip, None)
+    def new_session(request: Request, response: Response) -> None:
         token = secrets.token_urlsafe(32)
-        sessions[token] = now + SESSION_TTL
+        sessions[token] = time.time() + SESSION_TTL
         response.set_cookie(
             SESSION_COOKIE, token, max_age=SESSION_TTL, httponly=True, samesite="lax",
             secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
         )
+
+    @app.get("/api/setup_status")
+    async def setup_status(request: Request):
+        return {"needs_setup": C.needs_setup(cfg), "local": is_local(request)}
+
+    @app.post("/api/setup")
+    async def setup(request: Request, response: Response):
+        if not C.needs_setup(cfg):
+            raise HTTPException(409, "Password sudah dicipta")
+        if not is_local(request):
+            raise HTTPException(403, "Setup pertama mesti dibuat di PC guru")
+        body = await request.json()
+        password = str(body.get("password", ""))
+        if len(password) < MIN_PASSWORD:
+            raise HTTPException(400, f"Password mesti sekurang-kurangnya {MIN_PASSWORD} aksara")
+        cfg.pop("dashboard_password", None)
+        cfg.update_and_save(dashboard_password_hash=C.hash_password(password))
+        new_session(request, response)
+        return {"ok": True}
+
+    @app.post("/api/login")
+    async def login(request: Request, response: Response):
+        if C.needs_setup(cfg):
+            raise HTTPException(409, "Setup belum dibuat. Buka dashboard di PC guru.")
+        key = "login:" + client_ip(request)
+        if rate_limited(key, 5):
+            raise HTTPException(429, "Terlalu banyak cubaan. Cuba lagi dalam 10 minit.")
+        body = await request.json()
+        if not C.check_password(cfg, str(body.get("password", ""))):
+            count = record_failure(key)
+            if hub.telegram and count >= 3:
+                await hub.telegram.send(
+                    f"⚠️ {count} cubaan log masuk dashboard gagal (IP {esc(client_ip(request))}).")
+            raise HTTPException(401, "Password salah")
+        failures.pop(key, None)
+        new_session(request, response)
         return {"ok": True}
 
     @app.post("/api/logout")
     async def logout(request: Request, response: Response):
         sessions.pop(request.cookies.get(SESSION_COOKIE, ""), None)
         response.delete_cookie(SESSION_COOKIE)
+        return {"ok": True}
+
+    @app.post("/api/password")
+    async def change_password(request: Request):
+        require_login(request)
+        body = await request.json()
+        if not C.check_password(cfg, str(body.get("old", ""))):
+            raise HTTPException(400, "Password lama salah")
+        new = str(body.get("new", ""))
+        if len(new) < MIN_PASSWORD:
+            raise HTTPException(400, f"Password mesti sekurang-kurangnya {MIN_PASSWORD} aksara")
+        cfg.pop("dashboard_password", None)
+        cfg.update_and_save(dashboard_password_hash=C.hash_password(new))
+        current = request.cookies.get(SESSION_COOKIE)
+        for tok in list(sessions):  # log keluar semua peranti lain
+            if tok != current:
+                sessions.pop(tok, None)
         return {"ok": True}
 
     # ---------- API dashboard ----------
@@ -398,8 +549,8 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
             "events": store.recent_events(80),
             "install_requests": store.install_requests(30),
             "links": store.recent_links(),
-            "thumbs": {k: v for k, v in hub.thumbs.items()},
-            "telegram": bool(telegram and telegram.chat_id),
+            "thumbs": dict(hub.thumbs),
+            "system": system_info(),
         }
 
     @app.get("/api/events")
@@ -411,7 +562,8 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
     async def update_settings(request: Request):
         require_login(request)
         body = await request.json()
-        body.pop("global_full_access", None)  # guna /api/full_access
+        for key in ("global_full_access", "remote_access"):  # ada endpoint khas
+            body.pop(key, None)
         settings = store.update_settings(body)
         await hub.push_policy()
         await hub.update_live()
@@ -423,13 +575,13 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
     async def full_access(request: Request):
         require_login(request)
         body = await request.json()
-        names = await hub.set_full_access(body.get("targets", "*"), bool(body.get("on")))
-        if telegram:
-            label = "SEMUA PC" if body.get("targets", "*") in ("*", "all") else ", ".join(names)
-            await telegram.send(
-                f"{'🔓' if body.get('on') else '🔒'} Full Access "
-                f"{'DIHIDUPKAN' if body.get('on') else 'DIMATIKAN'} untuk {esc(label)}"
-            )
+        on = bool(body.get("on"))
+        targets = body.get("targets", "*")
+        names = await hub.set_full_access(targets, on)
+        if hub.telegram:
+            label = "SEMUA PC" if targets in ("*", "all") else ", ".join(names)
+            await hub.telegram.send(
+                f"{'🔓' if on else '🔒'} Full Access {'DIHIDUPKAN' if on else 'DIMATIKAN'} untuk {esc(label)}")
         return {"ok": True, "pcs": names}
 
     @app.post("/api/open_url")
@@ -478,6 +630,120 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
         hub.thumbs.pop(name, None)
         await hub.broadcast({"type": "pc_removed", "name": name})
         return {"ok": True}
+
+    # ---------- tetapan sistem ----------
+    @app.post("/api/telegram")
+    async def telegram_connect(request: Request):
+        require_login(request)
+        body = await request.json()
+        token = str(body.get("token", "")).strip()
+        if token:
+            probe = TelegramBot(token, None)
+            try:
+                await probe.get_me()
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(400, "Token bot tidak sah. Semak semula token dari @BotFather.") from exc
+            finally:
+                await probe.stop()
+            cfg.update_and_save(telegram_bot_token=token, telegram_chat_id="", telegram_pinned_id=None)
+        elif not cfg.get("telegram_bot_token"):
+            raise HTTPException(400, "Masukkan token bot")
+        else:  # sambung semula dengan bot sedia ada
+            cfg.update_and_save(telegram_chat_id="", telegram_pinned_id=None)
+        await start_bot(announce=False)
+        if hub.telegram:
+            hub.telegram.link_until = time.time() + 900
+        await broadcast_system()
+        return system_info()
+
+    @app.post("/api/telegram/test")
+    async def telegram_test(request: Request):
+        require_login(request)
+        if not (hub.telegram and hub.telegram.chat_id):
+            raise HTTPException(400, "Telegram belum disambung")
+        await hub.telegram.send("🔔 Ujian dari PC Monitor Master. Telegram berfungsi!")
+        return {"ok": True}
+
+    @app.post("/api/telegram/remove")
+    async def telegram_remove(request: Request):
+        require_login(request)
+        cfg.update_and_save(telegram_bot_token="", telegram_chat_id="", telegram_pinned_id=None)
+        await start_bot(announce=False)
+        await broadcast_system()
+        return system_info()
+
+    @app.post("/api/remote")
+    async def remote(request: Request):
+        require_login(request)
+        on = bool((await request.json()).get("on"))
+        set_remote(on)
+        store.update_settings({"remote_access": on})
+        await broadcast_system()
+        return system_info()
+
+    @app.post("/api/install_code/new")
+    async def install_code_new(request: Request):
+        require_login(request)
+        cfg.update_and_save(install_code=C.new_install_code())
+        await broadcast_system()
+        return system_info()
+
+    def qr_svg(text: str) -> Response:
+        import io
+
+        import qrcode
+        import qrcode.image.svg
+        img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, box_size=12, border=2)
+        buf = io.BytesIO()
+        img.save(buf)
+        return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/phone_qr.svg")
+    async def phone_qr(request: Request):
+        require_login(request)
+        payload: dict[str, Any] = {"v": 1, "lan": f"http://{C.lan_ip()}:{port}", "remote": hub.remote_url}
+        if hub.telegram and hub.telegram.chat_id:
+            # Membolehkan app phone cari link luar sekolah terkini (mesej dipin di Telegram)
+            payload["tg"] = [cfg["telegram_bot_token"], hub.telegram.chat_id]
+        return qr_svg("PCMM:" + json.dumps(payload, separators=(",", ":")))
+
+    @app.get("/api/qr.svg")
+    async def any_qr(request: Request, text: str):
+        require_login(request)
+        if len(text) > 300:
+            raise HTTPException(400, "Teks terlalu panjang")
+        return qr_svg(text)
+
+    # ---------- pendaftaran PC pelajar ----------
+    @app.post("/api/agent/register")
+    async def agent_register(request: Request):
+        key = "register:" + client_ip(request)
+        if rate_limited(key, 10):
+            raise HTTPException(429, "Terlalu banyak cubaan. Tunggu 10 minit.")
+        body = await request.json()
+        code = str(body.get("code", "")).strip()
+        pc_name = str(body.get("pc_name", "")).strip()[:40]
+        if not hmac.compare_digest(code.encode(), str(cfg["install_code"]).encode()):
+            record_failure(key)
+            raise HTTPException(403, "Kod pemasangan salah")
+        if not pc_name:
+            raise HTTPException(400, "Nama PC kosong")
+        await hub.event(pc_name, "registered", {})
+        return {"agent_token": cfg["agent_token"], "ui_token": cfg.get("ui_token") or cfg["agent_token"],
+                "pc_name": pc_name}
+
+    # ---------- muat turun ----------
+    @app.get("/api/downloads")
+    async def downloads_list():
+        return {k: (downloads / v).is_file() for k, v in DOWNLOAD_FILES.items()}
+
+    @app.get("/download/{key}")
+    async def download(key: str):
+        name = DOWNLOAD_FILES.get(key)
+        if not name or not (downloads / name).is_file():
+            raise HTTPException(404, "Fail tidak tersedia")
+        media = "application/vnd.android.package-archive" if name.endswith(".apk") else "application/octet-stream"
+        return FileResponse(downloads / name, filename=name, media_type=media)
 
     # ---------- WebSocket dashboard ----------
     @app.websocket("/ws/dashboard")
@@ -594,7 +860,7 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
         elif kind == "log":
             await hub.event(name, "agent_log", {"msg": str(msg.get("msg", ""))[:500]})
 
-    # ---------- Telegram ----------
+    # ---------- arahan Telegram ----------
     async def handle_tg_callback(data: str, who: str) -> str:
         action, _, req_id = data.partition(":")
         if action in ("approve", "deny"):
@@ -617,7 +883,8 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
                 "/link URL - buka link di semua PC\n"
                 "/lock - kunci skrin semua PC\n"
                 "/unlock - buka kunci skrin\n"
-                "/pending - permohonan install menunggu"
+                "/pending - permohonan install menunggu\n"
+                "/web - link dashboard"
             )
         if cmd == "/status":
             pcs = hub.all_pcs()
@@ -627,6 +894,11 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
             return (f"🖥 Online: <b>{online}/{len(pcs)}</b>\n"
                     f"Full Access global: <b>{'HIDUP' if settings['global_full_access'] else 'MATI'}</b>\n"
                     f"Permohonan install menunggu: <b>{pending}</b>")
+        if cmd == "/web":
+            lines = [f"🏫 Dalam WiFi sekolah: {esc(system_info()['lan_url'])}"]
+            lines.append(f"🌐 Luar sekolah: {esc(hub.remote_url)}" if hub.remote_url
+                         else "🌐 Luar sekolah: tidak aktif (hidupkan di Tetapan)")
+            return "\n".join(lines)
         if cmd == "/pc":
             lines = []
             for p in hub.all_pcs():
@@ -655,26 +927,32 @@ def create_app(config: dict[str, Any] | None = None, enable_telegram: bool = Tru
             if not pend:
                 return "Tiada permohonan menunggu."
             for r in pend[:10]:
-                await telegram.send(  # type: ignore[union-attr]
-                    f"🔐 {esc(r['pc'])}: <code>{esc(r['name'])}</code>",
-                    buttons=[[("✅ Proceed", f"approve:{r['id']}"), ("❌ Tolak", f"deny:{r['id']}")]],
-                )
+                if hub.telegram:
+                    await hub.telegram.send(
+                        f"🔐 {esc(r['pc'])}: <code>{esc(r['name'])}</code>",
+                        buttons=[[("✅ Proceed", f"approve:{r['id']}"), ("❌ Tolak", f"deny:{r['id']}")]],
+                    )
             return ""
         return "Arahan tidak dikenali. Taip /help"
 
-    # ---------- fail statik (dashboard) ----------
+    # ---------- fail statik ----------
+    nocache = {"Cache-Control": "no-cache"}
+
     @app.get("/")
     async def index():
-        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+        return FileResponse(C.STATIC_DIR / "index.html", headers=nocache)
+
+    @app.get("/pasang")
+    async def pasang():
+        return FileResponse(C.STATIC_DIR / "pasang.html", headers=nocache)
 
     @app.get("/sw.js")
     async def service_worker():
-        return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript",
-                            headers={"Cache-Control": "no-cache"})
+        return FileResponse(C.STATIC_DIR / "sw.js", media_type="application/javascript", headers=nocache)
 
     @app.get("/healthz")
     async def health():
-        return JSONResponse({"ok": True})
+        return JSONResponse({"ok": True, "app": "pcmm"})
 
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.mount("/static", StaticFiles(directory=C.STATIC_DIR), name="static")
     return app

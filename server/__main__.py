@@ -1,54 +1,48 @@
-"""Mulakan server:  python -m server [--port 8000]
+"""Mulakan server:  python -m server   (atau PCMonitorMasterServer.exe)"""
+from __future__ import annotations
 
-Cipta fail tetapan untuk pemasangan agent di PC pelajar:
-    python -m server --export-agent-settings agent_settings.json
-"""
 import argparse
-import json
 import logging
-import socket
-
-import uvicorn
-
-from .app import create_app, load_config
-
-
-def lan_ip() -> str:
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(("10.255.255.255", 1))
-        return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        s.close()
+import sys
+from logging.handlers import RotatingFileHandler
 
 
 def main() -> None:
+    from . import config as C
+
     parser = argparse.ArgumentParser(description="PC Monitor Master server")
     parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--export-agent-settings", metavar="FAIL",
-                        help="tulis agent_settings.json untuk dipasang di PC pelajar, kemudian keluar")
+    parser.add_argument("--port", type=int, default=None)
     args = parser.parse_args()
-    cfg = load_config()
 
-    if args.export_agent_settings:
-        settings = {
-            "server": f"ws://{lan_ip()}:{args.port}",
-            "agent_token": cfg["agent_token"],
-            "ui_token": cfg.get("ui_token") or cfg["agent_token"],
-        }
-        with open(args.export_agent_settings, "w", encoding="utf-8") as f:
-            json.dump(settings, f, indent=2)
-        print("Ditulis:", args.export_agent_settings, "->", settings["server"])
-        return
+    cfg = C.load_config()
+    if args.port:
+        cfg["port"] = args.port
+    port = int(cfg.get("port", 8000))
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    print(f"\n  Dashboard (PC guru) : http://localhost:{args.port}")
-    print(f"  Dashboard (WiFi)    : http://{lan_ip()}:{args.port}\n")
-    uvicorn.run(create_app(cfg), host=args.host, port=args.port, proxy_headers=True,
-                forwarded_allow_ips="127.0.0.1", ws_max_size=8 * 1024 * 1024)
+    log_dir = cfg.path.parent / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    handlers: list[logging.Handler] = [
+        RotatingFileHandler(log_dir / "server.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    ]
+    if C.FROZEN or sys.stderr is None:
+        # Tiada tetingkap konsol: hantar semua output ke fail log
+        stream = open(log_dir / "console.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
+        sys.stdout = sys.stderr = stream
+    else:
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.INFO, handlers=handlers,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    import uvicorn
+
+    from .app import create_app
+
+    print(f"\n  Dashboard (PC guru) : http://localhost:{port}")
+    print(f"  Dashboard (WiFi)    : http://{C.lan_ip()}:{port}\n")
+    uvicorn.run(create_app(cfg), host=args.host, port=port, proxy_headers=True,
+                forwarded_allow_ips="127.0.0.1", ws_max_size=8 * 1024 * 1024,
+                log_config=None)
 
 
 if __name__ == "__main__":

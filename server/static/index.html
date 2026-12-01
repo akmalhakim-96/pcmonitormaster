@@ -23,6 +23,24 @@
     </form>
   </section>
 
+  <!-- ===== Setup pertama ===== -->
+  <section id="setup" class="login hidden">
+    <form id="setupForm" class="login-card">
+      <img src="/static/icon.svg" alt="" width="64" height="64">
+      <h1>Selamat datang 👋</h1>
+      <p class="muted">Cipta password untuk dashboard PC Monitor Master.</p>
+      <input id="setupPass" type="password" placeholder="Password baharu (min 6 aksara)" autocomplete="new-password" minlength="6" required>
+      <input id="setupPass2" type="password" placeholder="Taip semula password" autocomplete="new-password" required>
+      <button class="btn primary" type="submit">Mula</button>
+      <p id="setupError" class="error"></p>
+    </form>
+    <div id="setupRemote" class="login-card hidden">
+      <img src="/static/icon.svg" alt="" width="64" height="64">
+      <h1>Setup belum dibuat</h1>
+      <p class="muted">Buka dashboard ini di <b>PC guru</b> dahulu untuk mencipta password.</p>
+    </div>
+  </section>
+
   <!-- ===== Aplikasi ===== -->
   <div id="app" class="hidden">
     <header class="topbar">
@@ -100,6 +118,31 @@
 
       <!-- Tetapan -->
       <section id="tab-settings" class="tab">
+        <div class="sys-grid">
+          <div class="card">
+            <h3>📱 App phone</h3>
+            <div id="phoneBox"></div>
+          </div>
+          <div class="card">
+            <h3>🖥 Pasang di PC pelajar</h3>
+            <div id="pelajarBox"></div>
+          </div>
+          <div class="card">
+            <h3>✈️ Telegram (alert &amp; Proceed/Tolak)</h3>
+            <div id="tgBox"></div>
+          </div>
+          <div class="card">
+            <h3>🌐 Akses dari luar sekolah</h3>
+            <div id="remoteBox"></div>
+          </div>
+          <form class="card" id="passForm">
+            <h3>🔑 Tukar password</h3>
+            <input name="old" type="password" placeholder="Password sekarang" autocomplete="current-password" required>
+            <input name="new" type="password" placeholder="Password baharu (min 6 aksara)" autocomplete="new-password" minlength="6" required>
+            <div class="row"><button class="btn" type="submit">Tukar</button>
+              <button class="btn" type="button" id="logoutBtn">Log Keluar</button></div>
+          </form>
+        </div>
         <form id="settingsForm" class="settings">
           <div class="card">
             <h3>🌐 Laman web disekat</h3>
@@ -130,11 +173,6 @@
             <span id="settingsSaved" class="muted"></span>
           </div>
         </form>
-        <div class="card">
-          <h3>Telegram</h3>
-          <p id="tgStatus" class="muted small"></p>
-          <button class="btn" id="logoutBtn">Log Keluar</button>
-        </div>
       </section>
     </main>
   </div>

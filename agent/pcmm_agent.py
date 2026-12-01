@@ -41,9 +41,24 @@ def load(path: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["service", "ui"], required=True)
+    parser.add_argument("--mode", choices=["service", "ui"])
+    parser.add_argument("--setup", action="store_true", help="tetingkap setup (dijalankan oleh installer)")
+    parser.add_argument("--uninstall", action="store_true", help="buang agent (dijalankan oleh uninstaller)")
     parser.add_argument("--config", type=Path)
     args = parser.parse_args()
+
+    if args.setup or args.uninstall:
+        local = Path(os.environ.get("TEMP", str(Path.home())))
+        setup_logging(local / "pcmm_setup.log")
+        if args.uninstall:
+            from agent.installer import uninstall
+            uninstall()
+            sys.exit(0)
+        winutil.set_dpi_aware()
+        from agent.setup_wizard import run_setup
+        sys.exit(run_setup())
+    if not args.mode:
+        parser.error("perlu --mode service/ui, --setup atau --uninstall")
 
     if args.mode == "service":
         setup_logging(DATA_DIR / "logs" / "service.log")

@@ -11,3 +11,9 @@ server/*.db
 *.db
 .pytest_cache/
 *.whl
+dist-installer/
+build-extra/
+android/local.properties
+android/.gradle/
+android/.kotlin/
+downloads/

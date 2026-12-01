@@ -1,0 +1,133 @@
+name: Bina pemasang
+
+on:
+  push:
+    branches: [claude/epic-volta-4ab787, main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r server/requirements.txt pytest websockets psutil pillow
+      - run: python -m pytest -q
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Bina APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -q
+          cp app/build/outputs/apk/debug/app-debug.apk ../PCMonitorMaster.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: PCMonitorMaster.apk
+
+  windows:
+    needs: [test, android]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang kebergantungan
+        run: pip install -r server/requirements.txt -r agent/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: build-extra/downloads
+      - name: Bina pcmm_agent.exe
+        run: >
+          pyinstaller --noconfirm --onefile --noconsole --name pcmm_agent --icon installer/icon.ico
+          --paths . --hidden-import win32timezone
+          --hidden-import agent.service --hidden-import agent.ui
+          --hidden-import agent.installer --hidden-import agent.setup_wizard
+          agent/pcmm_agent.py
+      - name: Bina PCMonitorMasterServer.exe
+        run: >
+          pyinstaller --noconfirm --onedir --noconsole --name PCMonitorMasterServer --icon installer/icon.ico
+          --paths . --add-data "server/static;server/static"
+          --collect-submodules uvicorn --collect-submodules websockets --collect-submodules qrcode
+          server_main.py
+      - name: Muat turun cloudflared
+        shell: pwsh
+        run: Invoke-WebRequest -UseBasicParsing -OutFile build-extra/cloudflared.exe https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
+      - name: Bina pemasang (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $ver = "1.0.${{ github.run_number }}"
+          & $iscc /Qp "/DAppVersion=$ver" installer/pelajar.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item dist-installer/PCMM-Pelajar-Setup.exe build-extra/downloads/
+          & $iscc /Qp "/DAppVersion=$ver" installer/guru.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item build-extra/downloads/PCMonitorMaster.apk dist-installer/
+          Get-ChildItem dist-installer
+      - name: Ujian asas server.exe
+        shell: pwsh
+        run: |
+          $env:PCMM_DATA = "$env:RUNNER_TEMP\pcmm-data"
+          $p = Start-Process dist/PCMonitorMasterServer/PCMonitorMasterServer.exe -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://localhost:8000/healthz; $ok = $true; break }
+            catch { Start-Sleep 1 }
+          }
+          $setup = Invoke-RestMethod http://localhost:8000/api/setup_status
+          $page = Invoke-WebRequest -UseBasicParsing http://localhost:8000/
+          Stop-Process $p -Force
+          Get-Content "$env:PCMM_DATA\logs\*.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
+          if (-not $ok -or -not $setup.needs_setup -or $page.Content -notmatch "PC Monitor Master") { throw "server.exe gagal dimulakan" }
+          Write-Host "server.exe OK"
+      - name: Ujian asas pcmm_agent.exe
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/pcmm_agent.exe -ArgumentList "--help" -PassThru -Wait
+          Write-Host "exit code $($p.ExitCode)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pemasang
+          path: dist-installer/*
+      - name: Terbitkan di halaman Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete terkini --cleanup-tag -y 2>$null
+          $notes = @"
+          **Muat turun SATU fail sahaja di PC guru: ``PCMM-Guru-Setup.exe``**
+
+          Ia sudah mengandungi semua: server, setup PC pelajar, app Android dan akses luar sekolah.
+          Selepas dipasang, buka dashboard > Tetapan untuk sambung phone, Telegram dan PC pelajar.
+
+          Fail lain (pilihan): ``PCMM-Pelajar-Setup.exe`` (juga boleh dimuat turun dari PC guru di /pasang) dan ``PCMonitorMaster.apk``.
+
+          Versi 1.0.${{ github.run_number }} · commit ${{ github.sha }}
+          "@
+          gh release create terkini dist-installer/PCMM-Guru-Setup.exe dist-installer/PCMM-Pelajar-Setup.exe dist-installer/PCMonitorMaster.apk `
+            --title "PC Monitor Master (versi terkini)" --notes $notes --target ${{ github.sha }} --latest

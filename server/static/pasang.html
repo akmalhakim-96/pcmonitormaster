@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f766e">
+  <title>Pasang PC Monitor</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 14px; }
+    .hero { text-align: center; display: grid; gap: 6px; justify-items: center; }
+    .hero h1 { margin: 0; font-size: 24px; }
+    .dl { display: grid; gap: 10px; }
+    .dl .btn { font-size: 16px; min-height: 52px; }
+    .card.highlight { border: 2px solid var(--primary); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <img src="/static/icon.svg" alt="" width="64" height="64">
+      <h1>Pasang PC Monitor Master</h1>
+      <p class="muted">Pilih ikut peranti yang anda sedang guna.</p>
+    </div>
+
+    <div class="card" id="cardAndroid">
+      <h3>📱 Phone cikgu (Android)</h3>
+      <ol class="steps">
+        <li>Tekan butang di bawah untuk muat turun app.</li>
+        <li>Buka fail <b>PCMonitorMaster.apk</b>. Jika diminta, benarkan <b>"Install unknown apps"</b> untuk Chrome.</li>
+        <li>Buka app, tekan <b>Imbas QR</b>, dan imbas QR di dashboard PC guru (<b>Tetapan → App phone</b>).</li>
+      </ol>
+      <div class="dl"><a class="btn primary" id="dlAndroid" href="/download/android">⬇️ Muat turun app Android</a></div>
+      <p class="muted small" id="noAndroid" hidden>App Android tiada dalam pemasangan ini.</p>
+    </div>
+
+    <div class="card" id="cardPelajar">
+      <h3>🖥 PC pelajar (Windows)</h3>
+      <ol class="steps">
+        <li>Pastikan anda log masuk sebagai <b>Administrator</b>.</li>
+        <li>Muat turun dan jalankan <b>PCMM-Pelajar-Setup.exe</b>. Klik <b>Yes</b> bila diminta.</li>
+        <li>Setup akan mencari PC guru sendiri. Masukkan <b>kod pemasangan 6 digit</b>
+          (ada di dashboard: <b>Tetapan → Pasang di PC pelajar</b>).</li>
+        <li>Pastikan akaun pelajar ialah <b>Standard User</b> (Settings → Accounts → Other users).</li>
+      </ol>
+      <div class="dl"><a class="btn primary" id="dlPelajar" href="/download/pelajar">⬇️ Muat turun Setup PC Pelajar</a></div>
+      <p class="muted small" id="noPelajar" hidden>Setup PC pelajar tiada dalam pemasangan ini.</p>
+    </div>
+
+    <p class="muted small" style="text-align:center"><a href="/">← Kembali ke dashboard</a></p>
+  </div>
+  <script>
+    (async () => {
+      const isAndroid = /Android/i.test(navigator.userAgent);
+      const isWindows = /Windows/i.test(navigator.userAgent);
+      const first = isAndroid ? "cardAndroid" : isWindows ? "cardPelajar" : null;
+      if (first) {
+        const el = document.getElementById(first);
+        el.classList.add("highlight");
+        el.parentNode.insertBefore(el, document.querySelector(".card"));
+      }
+      try {
+        const d = await fetch("/api/downloads").then((r) => r.json());
+        if (!d.android) { document.getElementById("dlAndroid").hidden = true; document.getElementById("noAndroid").hidden = false; }
+        if (!d.pelajar) { document.getElementById("dlPelajar").hidden = true; document.getElementById("noPelajar").hidden = false; }
+      } catch {}
+    })();
+  </script>
+</body>
+</html>
