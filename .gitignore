@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.venv-agent/
+build/
+dist/
+PCMM-Agent/
+*.spec
+server/config.json
+server/*.db
+*.db
+.pytest_cache/

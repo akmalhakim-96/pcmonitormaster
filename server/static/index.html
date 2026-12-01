@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <title>PC Monitor Master</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- ===== Log masuk ===== -->
+  <section id="login" class="login hidden">
+    <form id="loginForm" class="login-card">
+      <img src="/static/icon.svg" alt="" width="64" height="64">
+      <h1>PC Monitor Master</h1>
+      <p class="muted">Dashboard makmal komputer</p>
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+      <button class="btn primary" type="submit">Log Masuk</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </section>
+
+  <!-- ===== Aplikasi ===== -->
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/static/icon.svg" alt="" width="28" height="28">
+        <div>
+          <strong>PC Monitor Master</strong>
+          <span id="conn" class="conn">menyambung…</span>
+        </div>
+      </div>
+      <div class="stats">
+        <span class="chip"><b id="onlineCount">0</b>/<span id="totalCount">0</span> online</span>
+        <label class="switch" title="Full Access untuk semua PC">
+          <input type="checkbox" id="globalFull">
+          <span class="slider"></span>
+          <span class="switch-label">Full Access</span>
+        </label>
+      </div>
+    </header>
+
+    <div id="fullBanner" class="banner hidden">🔓 FULL ACCESS aktif: semua sekatan dimatikan</div>
+
+    <nav class="tabs">
+      <button data-tab="lab" class="active">🖥 Makmal</button>
+      <button data-tab="requests">🔐 Install <span id="pendingBadge" class="badge hidden">0</span></button>
+      <button data-tab="links">🔗 Link</button>
+      <button data-tab="activity">📋 Aktiviti</button>
+      <button data-tab="settings">⚙️ Tetapan</button>
+    </nav>
+
+    <main>
+      <!-- Makmal -->
+      <section id="tab-lab" class="tab active">
+        <div class="toolbar">
+          <button class="btn" id="selectMode">☑️ Pilih PC</button>
+          <span id="selInfo" class="muted hidden"></span>
+          <div class="spacer"></div>
+          <button class="btn" data-action="link">🔗 Hantar Link</button>
+          <button class="btn" data-action="lock">🔒 Kunci Skrin</button>
+          <button class="btn" data-action="unlock">🔓 Buka Kunci</button>
+          <button class="btn" data-action="message">💬 Mesej</button>
+        </div>
+        <div id="grid" class="grid"></div>
+        <p id="emptyLab" class="empty hidden">Belum ada PC pelajar bersambung. Pasang agent di PC pelajar (lihat panduan).</p>
+      </section>
+
+      <!-- Permohonan install -->
+      <section id="tab-requests" class="tab">
+        <div id="requestList" class="list"></div>
+      </section>
+
+      <!-- Link -->
+      <section id="tab-links" class="tab">
+        <form id="linkForm" class="card">
+          <h3>Buka link di PC pelajar</h3>
+          <input id="linkUrl" type="url" inputmode="url" placeholder="Paste link di sini, contoh https://forms.gle/…" required>
+          <div class="row">
+            <select id="linkTarget"><option value="*">Semua PC</option></select>
+            <button class="btn" type="button" id="pasteBtn">📋 Paste</button>
+            <button class="btn primary" type="submit">Hantar</button>
+          </div>
+          <p class="muted small">Link yang dihantar cikgu akan dibenarkan hari ini walaupun lamannya disekat (contoh: satu video YouTube).</p>
+        </form>
+        <h3 class="section-title">Link terdahulu</h3>
+        <div id="linkList" class="list"></div>
+      </section>
+
+      <!-- Aktiviti -->
+      <section id="tab-activity" class="tab">
+        <div class="toolbar">
+          <select id="activityFilter"><option value="">Semua aktiviti</option><option value="alerts">Alert sahaja</option></select>
+        </div>
+        <div id="eventList" class="list"></div>
+      </section>
+
+      <!-- Tetapan -->
+      <section id="tab-settings" class="tab">
+        <form id="settingsForm" class="settings">
+          <div class="card">
+            <h3>🌐 Laman web disekat</h3>
+            <p class="muted small">Satu baris satu laman. Contoh: <code>youtube.com</code>, <code>roblox.com</code>. Berlaku untuk Chrome &amp; Edge.</p>
+            <textarea name="blocked_sites" rows="8"></textarea>
+          </div>
+          <div class="card">
+            <h3>✅ Laman sentiasa dibenarkan</h3>
+            <p class="muted small">Pengecualian. Contoh: <code>youtube.com/watch?v=abc123</code> atau <code>classroom.google.com</code>.</p>
+            <textarea name="allowed_sites" rows="5"></textarea>
+          </div>
+          <div class="card">
+            <h3>🎮 Program disekat</h3>
+            <p class="muted small">Nama fail .exe. Boleh guna <code>*</code>, contoh <code>minecraft*.exe</code>. Program ini ditutup serta-merta.</p>
+            <textarea name="blocked_apps" rows="8"></textarea>
+          </div>
+          <div class="card">
+            <h3>Pilihan</h3>
+            <label class="check"><input type="checkbox" name="block_installs"> Sekat install, perlu kebenaran cikgu</label>
+            <label class="check"><input type="checkbox" name="safe_search"> Paksa SafeSearch Google &amp; YouTube Restricted</label>
+            <label class="check"><input type="checkbox" name="telegram_alert_blocked_apps"> Alert Telegram bila program disekat dibuka</label>
+            <label class="field">Kekerapan gambar skrin (saat)
+              <input type="number" name="screenshot_interval" min="2" max="60">
+            </label>
+          </div>
+          <div class="sticky-save">
+            <button class="btn primary" type="submit">💾 Simpan Tetapan</button>
+            <span id="settingsSaved" class="muted"></span>
+          </div>
+        </form>
+        <div class="card">
+          <h3>Telegram</h3>
+          <p id="tgStatus" class="muted small"></p>
+          <button class="btn" id="logoutBtn">Log Keluar</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== Butiran PC ===== -->
+  <dialog id="pcDialog" class="pc-dialog">
+    <div class="dlg-head">
+      <h2 id="dlgTitle">PC</h2>
+      <button class="icon-btn" id="dlgClose" aria-label="Tutup">✕</button>
+    </div>
+    <div class="screen-wrap"><img id="dlgScreen" alt="Skrin live"><span id="dlgNoScreen" class="muted">Menunggu skrin…</span></div>
+    <div id="dlgInfo" class="dlg-info"></div>
+    <div class="dlg-actions">
+      <label class="switch"><input type="checkbox" id="dlgFull"><span class="slider"></span><span class="switch-label">Full Access PC ini</span></label>
+      <button class="btn" data-pc-action="link">🔗 Link</button>
+      <button class="btn" data-pc-action="lock">🔒 Kunci</button>
+      <button class="btn" data-pc-action="unlock">🔓 Buka</button>
+      <button class="btn" data-pc-action="message">💬 Mesej</button>
+    </div>
+    <h3 class="section-title">Aktiviti terkini</h3>
+    <div id="dlgEvents" class="list compact"></div>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

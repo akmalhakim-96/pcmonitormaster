@@ -1,0 +1,6 @@
+pywin32>=306
+psutil>=5.9
+websockets>=13
+mss>=9
+Pillow>=10
+pyinstaller>=6

@@ -1,0 +1,149 @@
+"""Peraturan sekatan yang tidak bergantung pada Windows (mudah diuji)."""
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import ntpath
+import re
+from typing import Any, Iterable
+
+INSTALLER_NAME_RE = re.compile(
+    r"(setup|install|installer|instal|_inst|-inst|\binst\b|bootstrapper|unpack)", re.I
+)
+INSTALLER_EXTS = (".exe", ".msi", ".msix", ".appx", ".msixbundle", ".appxbundle")
+
+# Folder sistem: program di sini tidak dianggap "installer pelajar".
+SYSTEM_PREFIXES = (
+    "c:\\windows\\",
+    "c:\\program files\\",
+    "c:\\program files (x86)\\",
+    "c:\\programdata\\pcmonitormaster\\",
+)
+
+# Program biasa yang namanya mengandungi "install"/"setup" tetapi bukan pemasangan baharu.
+SAFE_NAMES = {
+    "msiexec.exe", "trustedinstaller.exe", "tiworker.exe", "setuphost.exe",
+    "installagent.exe", "pcmm_agent.exe", "pcmm_agent_ui.exe",
+}
+
+
+def match_blocked_app(name: str, patterns: Iterable[str]) -> str | None:
+    """Pulangkan corak yang sepadan jika nama proses disekat."""
+    lname = name.lower()
+    for pattern in patterns:
+        p = pattern.strip().lower()
+        if p and fnmatch.fnmatchcase(lname, p):
+            return pattern
+    return None
+
+
+def _under(path: str, folders: Iterable[str]) -> bool:
+    lpath = path.lower()
+    for folder in folders:
+        f = folder.lower().rstrip("\\") + "\\"
+        if f != "\\" and lpath.startswith(f):
+            return True
+    return False
+
+
+def msi_from_cmdline(cmdline: list[str]) -> str | None:
+    """Cari fail .msi daripada arahan msiexec /i <fail>."""
+    args = [a.strip('"') for a in cmdline[1:]]
+    for i, arg in enumerate(args):
+        if arg.lower() in ("/i", "-i", "/package", "-package") and i + 1 < len(args):
+            return args[i + 1]
+        if arg.lower().endswith(".msi"):
+            return arg
+    return None
+
+
+def installer_path(
+    name: str,
+    exe: str | None,
+    cmdline: list[str] | None,
+    watch_dirs: Iterable[str],
+    removable_drives: Iterable[str] = (),
+) -> str | None:
+    """Tentukan sama ada proses ini ialah pemasangan atau program dari Downloads/USB.
+
+    Pulangkan laluan fail yang patut dimohon kebenaran cikgu, atau None.
+    watch_dirs: folder pengguna seperti Downloads dan Desktop.
+    removable_drives: huruf pemacu USB, contoh ["E:\\"].
+    """
+    lname = name.lower()
+    cmdline = cmdline or []
+    watch_dirs = list(watch_dirs)
+
+    if lname == "msiexec.exe":
+        msi = msi_from_cmdline(cmdline)
+        if msi and not msi.lower().startswith(SYSTEM_PREFIXES):
+            return msi
+        return None
+
+    if not exe or lname in SAFE_NAMES:
+        return None
+    lexe = exe.lower()
+    if lexe.startswith(SYSTEM_PREFIXES):
+        return None
+
+    # Program yang dijalankan terus dari USB atau Downloads/Desktop (termasuk game "portable").
+    if _under(exe, list(removable_drives)) or _under(exe, watch_dirs):
+        return exe
+
+    # Installer yang dijalankan dari tempat lain dalam profil pengguna.
+    if INSTALLER_NAME_RE.search(ntpath.basename(lexe)) and "\\users\\" in lexe:
+        return exe
+    return None
+
+
+def browser_policies(policy: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Bina nilai registry polisi Chrome & Edge daripada polisi server.
+
+    Pulangkan {kunci_registry: {"lists": {...}, "dwords": {...}, "strings": {...}}}.
+    Senarai kosong / nilai None bermaksud padam.
+    """
+    full = bool(policy.get("full_access"))
+    blocked = [] if full else list(policy.get("blocked_sites", []))
+    allowed = list(policy.get("allowed_sites", [])) if blocked else []
+    safe = bool(policy.get("safe_search")) and not full
+
+    common_lists = {
+        "URLBlocklist": blocked,
+        "URLAllowlist": allowed,
+        "ExtensionInstallBlocklist": [] if full else ["*"],
+    }
+    common_dwords = {
+        "BrowserGuestModeEnabled": None if full else 0,
+        "ForceGoogleSafeSearch": 1 if safe else None,
+        "ForceYouTubeRestrict": 1 if safe else None,  # 1 = Moderate
+    }
+    common_strings = {
+        # Matikan DNS-over-HTTPS supaya penapisan DNS router (NextDNS) tidak dielak.
+        "DnsOverHttpsMode": None if full else "off",
+    }
+    chrome = {
+        "lists": dict(common_lists),
+        "dwords": {**common_dwords, "IncognitoModeAvailability": None if full else 1},
+        "strings": dict(common_strings),
+    }
+    edge = {
+        "lists": dict(common_lists),
+        "dwords": {**common_dwords, "InPrivateModeAvailability": None if full else 1,
+                   "ForceBingSafeSearch": 1 if safe else None},
+        "strings": dict(common_strings),
+    }
+    return {
+        r"SOFTWARE\Policies\Google\Chrome": chrome,
+        r"SOFTWARE\Policies\Microsoft\Edge": edge,
+    }
+
+
+def sha256_file(path: str, chunk: int = 1 << 20) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            data = f.read(chunk)
+            if not data:
+                break
+            h.update(data)
+    return h.hexdigest()

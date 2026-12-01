@@ -1,0 +1,285 @@
+"""Agent SERVIS: berjalan sebagai SYSTEM. Pelajar tidak boleh menutupnya.
+
+Tugas:
+- tulis polisi sekatan web ke Chrome & Edge
+- tutup program/game yang disekat
+- sekat installer & prompt password admin, hantar permohonan kepada cikgu
+- jalankan installer yang diluluskan cikgu
+- pastikan agent UI sentiasa berjalan dalam sesi pelajar
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import ntpath
+import os
+import shutil
+import sys
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+import psutil
+
+from . import rules, winutil
+from .link import Link
+
+log = logging.getLogger("pcmm.service")
+VERSION = "1.0.0"
+CONSENT = "consent.exe"
+RUNNABLE_EXTS = (".exe", ".msi")
+
+
+class ServiceAgent:
+    def __init__(self, cfg: dict[str, Any], data_dir: Path):
+        self.cfg = cfg
+        self.data_dir = data_dir
+        self.pc = cfg["pc_name"]
+        self.policy_file = data_dir / "policy_cache.json"
+        self.policy: dict[str, Any] = self._load_policy()
+        self.link = Link(cfg["server"], cfg["agent_token"], self.pc, "service",
+                         self.on_message, self.on_connect)
+        self.seen_pids: set[int] = set()
+        self.app_reported: dict[str, float] = {}
+        self.install_reported: dict[str, float] = {}
+        self.consent_reported = 0.0
+        self.admin_cache: dict[str, bool] = {}
+        self.usb_cache: tuple[float, list[str]] = (0.0, [])
+        self.taskmgr_user: str | None = None
+
+    # ---------------- polisi ----------------
+    def _load_policy(self) -> dict[str, Any]:
+        try:
+            return json.loads(self.policy_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def apply_policy(self) -> None:
+        if not self.policy:
+            return
+        try:
+            winutil.apply_browser_policies(rules.browser_policies(self.policy))
+        except Exception:  # noqa: BLE001
+            log.exception("Gagal tulis polisi pelayar")
+        self.taskmgr_user = None  # paksa semak semula Task Manager
+
+    async def on_connect(self) -> None:
+        session = winutil.active_session()
+        user = winutil.session_user(session)
+        await self.link.send({
+            "type": "hello", "version": VERSION, "user": user,
+            "is_admin": bool(user and self._is_admin(user)),
+        })
+
+    async def on_message(self, msg: dict[str, Any]) -> None:
+        kind = msg.get("type")
+        if kind == "policy":
+            changed = msg != self.policy
+            self.policy = msg
+            if changed:
+                self.policy_file.write_text(json.dumps(msg), encoding="utf-8")
+                await asyncio.to_thread(self.apply_policy)
+                log.info("Polisi dikemas kini (full_access=%s)", msg.get("full_access"))
+        elif kind == "run_installer":
+            ok, text = await asyncio.to_thread(self.run_installer, msg)
+            await self.link.send({"type": "install_result", "id": msg.get("id"), "ok": ok, "msg": text})
+
+    # ---------------- pemantauan proses ----------------
+    def _is_admin(self, user: str) -> bool:
+        if user not in self.admin_cache:
+            self.admin_cache[user] = winutil.is_user_admin(user)
+        return self.admin_cache[user]
+
+    def _usb(self) -> list[str]:
+        ts, drives = self.usb_cache
+        if time.time() - ts > 10:
+            drives = winutil.removable_drives()
+            self.usb_cache = (time.time(), drives)
+        return drives
+
+    def scan(self) -> list[dict[str, Any]]:
+        """Satu pusingan semakan proses. Pulangkan mesej untuk dihantar ke server."""
+        out: list[dict[str, Any]] = []
+        session = winutil.active_session()
+        user = winutil.session_user(session)
+        if not user or self._is_admin(user):
+            self.seen_pids.clear()
+            return out
+        self._ensure_taskmgr(session, user)
+
+        blocked_apps = self.policy.get("blocked_apps", [])
+        block_installs = self.policy.get("block_installs", False)
+        watch = winutil.user_folders(session)
+        usb = self._usb()
+        now = time.time()
+        alive: set[int] = set()
+
+        for p in psutil.process_iter(["pid", "name", "exe", "username"]):
+            info = p.info
+            pid, name = info["pid"], info.get("name") or ""
+            alive.add(pid)
+            lname = name.lower()
+
+            # 1) Prompt password admin (UAC) dalam sesi pelajar
+            if block_installs and lname == CONSENT and winutil.process_session(pid) == session:
+                if pid not in self.seen_pids:
+                    _kill(p)
+                    log.info("Prompt UAC disekat")
+                    if now - self.consent_reported > 10:
+                        self.consent_reported = now
+                        out.append({"type": "uac_blocked"})
+                self.seen_pids.add(pid)
+                continue
+
+            owner = (info.get("username") or "").split("\\")[-1].lower()
+            if owner != user.lower():
+                continue
+
+            # 2) Program / game disekat
+            pattern = rules.match_blocked_app(name, blocked_apps)
+            if pattern:
+                _kill(p)
+                if now - self.app_reported.get(lname, 0) > 30:
+                    self.app_reported[lname] = now
+                    out.append({"type": "blocked_app", "name": name})
+                continue
+
+            if pid in self.seen_pids:
+                continue
+            self.seen_pids.add(pid)
+
+            # 3) Installer atau program dari Downloads/USB
+            if block_installs:
+                cmdline = _cmdline(p) if lname == "msiexec.exe" else None
+                path = rules.installer_path(name, info.get("exe"), cmdline, watch, usb)
+                if path:
+                    _kill_tree(p)
+                    key = path.lower()
+                    if now - self.install_reported.get(key, 0) > 120:
+                        self.install_reported[key] = now
+                        out.append(self._install_request(path, user))
+
+        self.seen_pids &= alive
+        return out
+
+    def _install_request(self, path: str, user: str) -> dict[str, Any]:
+        req: dict[str, Any] = {"type": "install_request", "id": uuid.uuid4().hex,
+                               "path": path, "name": ntpath.basename(path), "user": user}
+        try:
+            req["size"] = os.path.getsize(path)
+            req["sha256"] = rules.sha256_file(path)
+        except OSError:
+            pass
+        log.info("Installer disekat: %s", path)
+        return req
+
+    def _ensure_taskmgr(self, session: int, user: str) -> None:
+        if self.taskmgr_user == user:
+            return
+        try:
+            sid = winutil.token_sid(winutil.user_token(session))
+            winutil.set_task_manager_disabled(sid, not self.policy.get("full_access", False))
+            self.taskmgr_user = user
+        except Exception:  # noqa: BLE001
+            log.exception("Gagal set Task Manager")
+
+    async def enforce_loop(self) -> None:
+        while True:
+            try:
+                for msg in await asyncio.to_thread(self.scan):
+                    await self.link.send(msg)
+            except Exception:  # noqa: BLE001
+                log.exception("Ralat semakan proses")
+            await asyncio.sleep(1)
+
+    # ---------------- agent UI ----------------
+    def ui_cmdline(self) -> str:
+        if getattr(sys, "frozen", False):
+            return f'"{sys.executable}" --mode ui'
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        script = Path(__file__).resolve().parent / "pcmm_agent.py"
+        return f'"{pythonw}" "{script}" --mode ui'
+
+    def ensure_ui(self) -> None:
+        session = winutil.active_session()
+        if session == winutil.NO_SESSION or not winutil.session_user(session):
+            return
+        for p in psutil.process_iter(["pid", "cmdline"]):
+            cmd = p.info.get("cmdline") or []
+            if "--mode" in cmd and "ui" in cmd and winutil.process_session(p.info["pid"]) == session:
+                return
+        log.info("Melancarkan agent UI dalam sesi %s", session)
+        winutil.launch_as_user(self.ui_cmdline(), session)
+
+    async def ui_watchdog(self) -> None:
+        await asyncio.sleep(5)
+        while True:
+            try:
+                await asyncio.to_thread(self.ensure_ui)
+            except Exception:  # noqa: BLE001
+                log.exception("Gagal lancar agent UI")
+            await asyncio.sleep(10)
+
+    # ---------------- pasang yang diluluskan ----------------
+    def run_installer(self, msg: dict[str, Any]) -> tuple[bool, str]:
+        src = str(msg.get("path", ""))
+        if not os.path.isfile(src):
+            return False, "Fail installer tidak dijumpai (mungkin telah dipadam)"
+        ext = os.path.splitext(src)[1].lower()
+        if ext not in RUNNABLE_EXTS:
+            return False, f"Jenis fail {ext} tidak disokong"
+        dest_dir = self.data_dir / "approved" / str(uuid.UUID(str(msg.get("id")))).replace("-", "")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / ntpath.basename(src)
+        shutil.copyfile(src, dest)
+        expected = msg.get("sha256")
+        if expected and rules.sha256_file(str(dest)) != expected:
+            dest.unlink(missing_ok=True)
+            return False, "Fail telah diubah selepas permohonan dibuat. Pemasangan dibatalkan."
+        session = winutil.active_session()
+        if session == winutil.NO_SESSION:
+            return False, "Tiada pengguna log masuk"
+        cmd = f'msiexec.exe /i "{dest}"' if ext == ".msi" else f'"{dest}"'
+        winutil.launch_elevated_in_session(cmd, session, str(dest_dir))
+        log.info("Installer diluluskan dijalankan: %s", dest)
+        self._cleanup_approved()
+        return True, "Installer dijalankan"
+
+    def _cleanup_approved(self) -> None:
+        cutoff = time.time() - 7 * 86400
+        for d in (self.data_dir / "approved").glob("*"):
+            try:
+                if d.stat().st_mtime < cutoff:
+                    shutil.rmtree(d, ignore_errors=True)
+            except OSError:
+                pass
+
+    async def run(self) -> None:
+        await asyncio.to_thread(self.apply_policy)
+        await asyncio.gather(self.link.run(), self.enforce_loop(), self.ui_watchdog())
+
+
+def _cmdline(p: psutil.Process) -> list[str]:
+    try:
+        return p.cmdline()
+    except psutil.Error:
+        return []
+
+
+def _kill(p: psutil.Process) -> None:
+    try:
+        p.kill()
+    except psutil.Error:
+        pass
+
+
+def _kill_tree(p: psutil.Process) -> None:
+    try:
+        children = p.children(recursive=True)
+    except psutil.Error:
+        children = []
+    for c in children:
+        _kill(c)
+    _kill(p)
