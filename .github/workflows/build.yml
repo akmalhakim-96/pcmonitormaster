@@ -138,7 +138,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete terkini --cleanup-tag -y 2>$null
+          $ErrorActionPreference = "Continue"
+          gh release view terkini *> $null
+          if ($LASTEXITCODE -eq 0) {
+            $del = gh release delete terkini --cleanup-tag -y 2>&1
+            if ($LASTEXITCODE -ne 0) { Write-Output "::error title=release delete::$del"; exit 1 }
+          }
+          git push --delete origin terkini *> $null
           $notes = @"
           **Muat turun SATU fail sahaja di PC guru: ``PCMM-Guru-Setup.exe``**
 
@@ -152,4 +158,5 @@ jobs:
           Versi 1.0.${{ github.run_number }} · commit ${{ github.sha }}
           "@
           gh release create terkini dist-installer/PCMM-Guru-Setup.exe dist-installer/PCMM-Pelajar-Setup.exe dist-installer/PCMonitorMaster.apk docs/manual/Manual-PC-Monitor-Master.pdf `
-            --title "PC Monitor Master (versi terkini)" --notes $notes --target ${{ github.sha }} --latest
+            --title "PC Monitor Master (versi terkini)" --notes $notes --target ${{ github.sha }} --latest 2>&1 | Tee-Object -Variable created
+          if ($LASTEXITCODE -ne 0) { Write-Output "::error title=release create::$created"; exit 1 }
