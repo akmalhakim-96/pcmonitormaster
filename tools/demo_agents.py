@@ -29,6 +29,7 @@ WINDOWS = [
     ("Microsoft Excel - Markah.xlsx", "excel.exe", "#217346"),
     ("Tinkercad - Google Chrome", "chrome.exe", "#1477d1"),
 ]
+QUIET = False
 STUDENTS = ["Aiman", "Nurul", "Haziq", "Siti", "Danish", "Aisyah", "Irfan", "Balqis", "Hakim",
             "Sofea", "Adam", "Iman", "Rayyan", "Alya", "Harith", "Qistina", "Zarif", "Hana",
             "Luqman", "Damia", "Fahmi", "Wani", "Syafiq", "Puteri", "Amir"]
@@ -83,28 +84,53 @@ class FakePc:
             if mode != "off":
                 await self.ui.send({"type": "screenshot", "hi": mode == "hi",
                                     "data": fake_screen(title, color, 1280 if mode == "hi" else 400)})
-            if random.random() < 0.004:
+            if not QUIET and random.random() < 0.004:
                 await self.svc.send({"type": "blocked_app", "name": random.choice(
                     ["RobloxPlayerBeta.exe", "steam.exe", "MinecraftLauncher.exe"])})
-            if random.random() < 0.002:
+            if not QUIET and random.random() < 0.002:
                 await self.svc.send({"type": "install_request", "id": uuid.uuid4().hex,
                                      "name": "FreeFireSetup.exe", "size": 52_000_000,
                                      "path": rf"C:\Users\{self.user}\Downloads\FreeFireSetup.exe"})
             await asyncio.sleep(interval if mode == "thumb" else (1 if mode == "hi" else 3))
 
-    async def run(self):
-        await asyncio.gather(self.svc.run(), self.ui.run(), self.loop())
+    async def seed(self, events):
+        """Hantar peristiwa contoh (untuk demo/gambar skrin)."""
+        await asyncio.sleep(4)
+        for ev in events:
+            await self.svc.send(ev)
+            await asyncio.sleep(0.5)
+
+    async def run(self, events=None):
+        tasks = [self.svc.run(), self.ui.run(), self.loop()]
+        if events:
+            tasks.append(self.seed(events))
+        await asyncio.gather(*tasks)
 
 
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--server", default="ws://localhost:8000")
     ap.add_argument("--count", type=int, default=25)
+    ap.add_argument("--seed", action="store_true", help="hantar contoh alert & permohonan install")
+    ap.add_argument("--quiet", action="store_true", help="tiada peristiwa rawak")
     ap.add_argument("--config", default=str(Path(__file__).resolve().parent.parent / "server" / "config.json"))
     args = ap.parse_args()
     cfg = json.loads(Path(args.config).read_text())
     pcs = [FakePc(args.server, cfg, f"PC{i + 1:02d}", STUDENTS[i % len(STUDENTS)]) for i in range(args.count)]
-    await asyncio.gather(*(p.run() for p in pcs))
+    seeds = {}
+    if args.seed:
+        seeds = {
+            "PC12": [{"type": "blocked_app", "name": "RobloxPlayerBeta.exe"}],
+            "PC03": [{"type": "uac_blocked"}],
+            "PC07": [{"type": "install_request", "id": uuid.uuid4().hex, "name": "FreeFireSetup.exe",
+                      "size": 52_000_000, "path": r"C:\Users\Irfan\Downloads\FreeFireSetup.exe"}],
+            "PC18": [{"type": "install_request", "id": uuid.uuid4().hex, "name": "Scratch Desktop Setup 3.29.exe",
+                      "size": 98_000_000, "path": r"C:\Users\Hana\Downloads\Scratch Desktop Setup 3.29.exe"}],
+            "PC21": [{"type": "blocked_app", "name": "steam.exe"}],
+        }
+    global QUIET
+    QUIET = args.quiet
+    await asyncio.gather(*(p.run(seeds.get(p.name)) for p in pcs))
 
 
 if __name__ == "__main__":

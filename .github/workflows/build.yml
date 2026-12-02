@@ -132,9 +132,11 @@ jobs:
           Ia sudah mengandungi semua: server, setup PC pelajar, app Android dan akses luar sekolah.
           Selepas dipasang, buka dashboard > Tetapan untuk sambung phone, Telegram dan PC pelajar.
 
+          📖 Buku manual: ``Manual-PC-Monitor-Master.pdf`` (juga dipasang di Desktop PC guru).
+
           Fail lain (pilihan): ``PCMM-Pelajar-Setup.exe`` (juga boleh dimuat turun dari PC guru di /pasang) dan ``PCMonitorMaster.apk``.
 
           Versi 1.0.${{ github.run_number }} · commit ${{ github.sha }}
           "@
-          gh release create terkini dist-installer/PCMM-Guru-Setup.exe dist-installer/PCMM-Pelajar-Setup.exe dist-installer/PCMonitorMaster.apk `
+          gh release create terkini dist-installer/PCMM-Guru-Setup.exe dist-installer/PCMM-Pelajar-Setup.exe dist-installer/PCMonitorMaster.apk docs/manual/Manual-PC-Monitor-Master.pdf `
             --title "PC Monitor Master (versi terkini)" --notes $notes --target ${{ github.sha }} --latest

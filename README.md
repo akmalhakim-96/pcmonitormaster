@@ -7,7 +7,7 @@ Di PC guru, muat turun **satu fail** sahaja dari halaman
 **[Releases → PCMM-Guru-Setup.exe](https://github.com/akmalhakim-96/pcmonitormaster/releases/latest)**.
 Ia sudah mengandungi server, setup PC pelajar, app Android dan akses luar sekolah.
 
-Seterusnya ikut **[docs/PANDUAN.md](docs/PANDUAN.md)**.
+Seterusnya ikut **[📖 Buku Manual (PDF)](docs/manual/Manual-PC-Monitor-Master.pdf)** atau [docs/PANDUAN.md](docs/PANDUAN.md).
 
 ## Fungsi
 - 🖥 **Pantau live**: skrin & aplikasi yang dibuka di semua PC pelajar

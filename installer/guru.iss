@@ -33,6 +33,7 @@ Source: "..\build-extra\cloudflared.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-extra\downloads\*"; DestDir: "{app}\downloads"; Flags: ignoreversion
 Source: "register-task.ps1"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\docs\manual\Manual-PC-Monitor-Master.pdf"; DestDir: "{app}"; Flags: ignoreversion
 
 [INI]
 Filename: "{app}\Dashboard.url"; Section: "InternetShortcut"; Key: "URL"; String: "http://localhost:8000"
@@ -42,6 +43,8 @@ Filename: "{app}\Dashboard.url"; Section: "InternetShortcut"; Key: "IconIndex"; 
 [Icons]
 Name: "{autodesktop}\PC Monitor Master"; Filename: "{app}\Dashboard.url"; IconFilename: "{app}\icon.ico"
 Name: "{group}\PC Monitor Master"; Filename: "{app}\Dashboard.url"; IconFilename: "{app}\icon.ico"
+Name: "{group}\Buku Manual PC Monitor Master"; Filename: "{app}\Manual-PC-Monitor-Master.pdf"
+Name: "{autodesktop}\Buku Manual PC Monitor Master"; Filename: "{app}\Manual-PC-Monitor-Master.pdf"
 Name: "{group}\Buang PC Monitor Master"; Filename: "{uninstallexe}"
 
 [Run]

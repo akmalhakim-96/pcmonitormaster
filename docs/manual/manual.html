@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<title>Buku Manual PC Monitor Master</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 20mm 17mm; }
+  :root {
+    --teal: #0f766e; --teal-2: #14b8a6; --teal-soft: #e6f4f2; --ink: #17202a; --muted: #5d6b78;
+    --line: #d9e0e6; --soft: #f4f6f8; --warn: #b45309; --warn-soft: #fff7e8; --danger: #b91c1c;
+    --ok: #15803d;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 10.5pt/1.55 Inter, "DejaVu Sans", sans-serif; color: var(--ink); margin: 0; }
+  h1, h2, h3, h4 { font-family: "Inter Display", Inter, sans-serif; line-height: 1.25; }
+  h1 { font-size: 22pt; color: var(--teal); margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: 2px solid var(--teal); }
+  h1 .num { display: inline-block; background: var(--teal); color: #fff; border-radius: 6px; padding: 0 8px; margin-right: 8px; font-size: 18pt; }
+  h2 { font-size: 14pt; margin: 7mm 0 2mm; color: var(--ink); }
+  h3 { font-size: 11.5pt; margin: 5mm 0 1.5mm; }
+  p { margin: 0 0 2.5mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+  li { margin-bottom: 1mm; }
+  code, .kbd { font-family: "DejaVu Sans Mono", monospace; font-size: 9pt; background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .chapter { break-before: page; }
+  .avoid { break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.6pt; break-inside: auto; }
+  th { background: var(--teal); color: #fff; text-align: left; padding: 2mm 2.5mm; font-weight: 600; }
+  td { border-bottom: 1px solid var(--line); padding: 1.8mm 2.5mm; vertical-align: top; }
+  tr { break-inside: avoid; }
+  tr:nth-child(even) td { background: #fafbfc; }
+  figure { margin: 3mm 0 5mm; break-inside: avoid; text-align: center; }
+  figure img { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  figure img.phone { max-height: 150mm; border-radius: 14px; }
+  figcaption { font-size: 8.8pt; color: var(--muted); margin-top: 1.5mm; }
+  .note, .tip, .warn { border-radius: 8px; padding: 3mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; font-size: 9.8pt; }
+  .note { background: var(--teal-soft); border-left: 4px solid var(--teal); }
+  .tip { background: #eef6ff; border-left: 4px solid #2563eb; }
+  .warn { background: var(--warn-soft); border-left: 4px solid var(--warn); }
+  .note b:first-child, .tip b:first-child, .warn b:first-child { display: block; margin-bottom: 1mm; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 10mm; margin-bottom: 2.2mm; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: var(--teal); color: #fff; font-weight: 700; font-size: 9pt; display: grid; place-items: center; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; align-items: start; }
+  .two-phone { display: grid; grid-template-columns: 1.25fr 1fr; gap: 6mm; align-items: start; }
+  .pill { display: inline-block; border-radius: 999px; padding: 0 7px; font-size: 8.5pt; font-weight: 600; }
+  .pill.teal { background: var(--teal-soft); color: var(--teal); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .muted { color: var(--muted); }
+  .small { font-size: 9pt; }
+
+  /* ---------- kulit ---------- */
+  .cover { height: 257mm; display: flex; flex-direction: column; justify-content: space-between; padding: 6mm 2mm; }
+  .cover .brand { display: flex; align-items: center; gap: 4mm; color: var(--teal); font-weight: 700; font-size: 13pt; }
+  .cover h1 { font-size: 36pt; border: 0; margin: 0; color: var(--ink); line-height: 1.1; }
+  .cover h1 span { color: var(--teal); }
+  .cover .sub { font-size: 14pt; color: var(--muted); margin-top: 4mm; }
+  .cover .hero { margin-top: 8mm; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(15,118,110,.15); }
+  .cover .hero img { width: 100%; display: block; }
+  .cover .meta { display: flex; justify-content: space-between; font-size: 10pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 4mm; }
+  .cover .features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin-top: 6mm; }
+  .cover .features div { background: var(--teal-soft); border-radius: 8px; padding: 3mm; font-size: 9pt; font-weight: 600; color: var(--teal); text-align: center; }
+
+  /* ---------- kandungan ---------- */
+  .toc { list-style: none; padding: 0; margin: 0; }
+  .toc li { display: flex; align-items: baseline; gap: 2mm; margin: 0; padding: 1.1mm 0; border-bottom: 1px dotted var(--line); }
+  .toc li.sub { padding-left: 8mm; font-size: 9.4pt; color: #33404c; border-bottom: 0; padding-top: .3mm; padding-bottom: .3mm; }
+  .toc li.main { font-weight: 600; margin-top: 1.2mm; }
+  .toc .t { flex: 1; }
+  .toc .pg { min-width: 8mm; text-align: right; color: var(--teal); font-weight: 600; }
+
+  /* ---------- rajah ---------- */
+  .diagram { border: 1px solid var(--line); border-radius: 10px; padding: 5mm; background: #fcfdfd; break-inside: avoid; margin: 3mm 0 5mm; }
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2mm; align-items: stretch; }
+  .flow .box { background: #fff; border: 1.5px solid var(--teal); border-radius: 8px; padding: 2.5mm; font-size: 8.6pt; text-align: center; position: relative; }
+  .flow .box b { display: block; font-size: 9.2pt; margin-bottom: 1mm; }
+  .flow .box:not(:last-child)::after { content: "➜"; position: absolute; right: -4mm; top: 40%; color: var(--teal); font-size: 11pt; }
+  .flow .ico { font-size: 16pt; display: block; margin-bottom: 1mm; }
+
+  /* ---------- ilustrasi ---------- */
+  .mock-label { font-size: 8pt; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 1.5mm; }
+  .win { border-radius: 8px; overflow: hidden; border: 1px solid #b8c2cc; box-shadow: 0 2px 10px rgba(0,0,0,.12); background: #f4f6f8; font-family: "Segoe UI", Inter, sans-serif; text-align: left; break-inside: avoid; }
+  .win .bar { background: #fff; border-bottom: 1px solid #dde3e8; padding: 1.5mm 3mm; font-size: 8.5pt; display: flex; justify-content: space-between; }
+  .win .bar span:last-child { letter-spacing: 3mm; color: #555; }
+  .win .body { padding: 4mm 5mm; font-size: 9pt; }
+  .win .dark { background: #0f172a; color: #f8fafc; }
+  .win h4 { margin: 0 0 2mm; color: var(--teal); font-size: 11pt; }
+  .win .dark h4 { color: #14b8a6; }
+  .field { display: grid; grid-template-columns: 30mm 1fr; gap: 2mm; align-items: center; margin-bottom: 2mm; }
+  .input { background: #fff; border: 1px solid #b8c2cc; border-radius: 3px; padding: 1mm 2mm; font-size: 9pt; }
+  .input.code { font-family: "DejaVu Sans Mono", monospace; font-size: 12pt; letter-spacing: 1mm; width: 32mm; }
+  .hint { font-size: 7.8pt; color: var(--muted); grid-column: 2; margin-top: -1.5mm; }
+  .wbtns { display: flex; justify-content: flex-end; gap: 2mm; margin-top: 3mm; }
+  .wbtn { border: 1px solid #adb5bd; background: #fff; border-radius: 3px; padding: 1mm 3mm; font-size: 8.5pt; }
+  .wbtn.go { background: var(--teal); color: #fff; border-color: var(--teal); font-weight: 600; }
+  .list-mock { background: #fff; border: 1px solid #b8c2cc; margin: 2mm 0; font-size: 8.5pt; }
+  .list-mock div { padding: .8mm 2mm; }
+  .list-mock div.sel { background: #0078d4; color: #fff; }
+  .lock { background: #0f172a; color: #f8fafc; text-align: center; padding: 14mm 6mm; border-radius: 8px; }
+  .lock .big { font-size: 30pt; }
+  .lock .msg { font-size: 17pt; font-weight: 700; margin: 3mm 0 1mm; }
+  .lock .s { color: #94a3b8; font-size: 9pt; }
+
+  .tg { background: #dfe9d8; border-radius: 12px; padding: 4mm; font-family: Inter, sans-serif; break-inside: avoid; }
+  .tg .head { background: #fff; border-radius: 8px; padding: 2mm 3mm; font-size: 9pt; font-weight: 600; margin-bottom: 3mm; display: flex; gap: 2mm; align-items: center; }
+  .tg .av { width: 7mm; height: 7mm; border-radius: 50%; background: var(--teal); color: #fff; display: grid; place-items: center; font-size: 8pt; }
+  .tg .msg { background: #fff; border-radius: 10px 10px 10px 2px; padding: 2.5mm 3mm; font-size: 8.8pt; max-width: 82%; margin-bottom: 2.5mm; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+  .tg .me { background: #e1ffc7; margin-left: auto; border-radius: 10px 10px 2px 10px; max-width: 45%; }
+  .tg .kb { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5mm; max-width: 82%; margin: -1mm 0 2.5mm; }
+  .tg .kb div { background: rgba(255,255,255,.75); border-radius: 6px; text-align: center; font-size: 8.5pt; padding: 1.5mm; font-weight: 600; }
+  .tg .pin { background: #fff; border-left: 3px solid #2aa3df; font-size: 8pt; padding: 1.5mm 2.5mm; margin-bottom: 3mm; border-radius: 4px; }
+  .tg code { background: #f0f0f0; border: 0; }
+
+  .phone-mock { width: 62mm; margin: 0 auto; border: 3mm solid #1f2933; border-radius: 9mm; background: #fff; overflow: hidden; break-inside: avoid; }
+  .phone-mock .scr { min-height: 105mm; padding: 9mm 5mm 6mm; text-align: center; display: flex; flex-direction: column; justify-content: center; gap: 2.5mm; font-family: Inter, sans-serif; }
+  .phone-mock .scr img { width: 16mm; margin: 0 auto; }
+  .phone-mock .t { font-weight: 700; font-size: 12pt; }
+  .phone-mock .d { font-size: 8.2pt; color: var(--muted); }
+  .phone-mock .b { background: var(--teal); color: #fff; padding: 2.5mm; font-size: 9pt; border-radius: 3px; }
+  .phone-mock .b2 { background: #e4e7ea; padding: 2.5mm; font-size: 9pt; border-radius: 3px; }
+
+  .qref { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .qref .card { border: 1px solid var(--line); border-radius: 8px; padding: 3mm 4mm; break-inside: avoid; }
+  .qref .card h3 { margin: 0 0 1.5mm; color: var(--teal); font-size: 10.5pt; }
+  .qref .card ul { margin: 0; padding-left: 4.5mm; font-size: 9pt; }
+</style>
+</head>
+<body>
+
+<!-- ================= KULIT ================= -->
+<section class="cover" id="cover">
+  <div>
+    <div class="brand"><img src="../../server/static/icon.svg" width="44" height="44" alt=""> PC Monitor Master</div>
+    <div style="margin-top:22mm">
+      <h1>Buku Manual<br><span>PC Monitor Master</span></h1>
+      <div class="sub">Panduan lengkap untuk cikgu: pasang, pantau dan kawal makmal komputer sekolah dari PC guru atau phone.</div>
+    </div>
+    <div class="hero"><img src="img/03-makmal.png" alt="Dashboard makmal"></div>
+    <div class="features">
+      <div>🖥 Pantau skrin live</div><div>🌐 Sekat web &amp; game</div><div>🔐 Lulus install dari phone</div><div>🔗 Hantar link ke semua PC</div>
+    </div>
+  </div>
+  <div class="meta"><span>Versi 1.0 · Disember 2026</span><span>Untuk Windows 10/11 · Android · Telegram</span></div>
+</section>
+
+<!-- ================= KANDUNGAN ================= -->
+<section class="chapter" id="toc">
+  <h1>Kandungan</h1>
+  <ul class="toc">
+    <!--TOC-->
+  </ul>
+</section>
+
+<!-- ================= 1. PENGENALAN ================= -->
+<section class="chapter">
+  <h1 data-toc="1. Pengenalan"><span class="num">1</span>Pengenalan</h1>
+  <p><b>PC Monitor Master</b> ialah sistem untuk mengawal makmal komputer sekolah. Cikgu boleh melihat skrin semua pelajar, menyekat laman web dan game, meluluskan pemasangan program dari phone, dan menghantar link ke semua PC, sama ada dari PC guru, dari phone (app Android) atau melalui Telegram.</p>
+
+  <h2 data-toc="1.1 Senarai fungsi" data-sub>1.1 Senarai fungsi</h2>
+  <table>
+    <tr><th style="width:34%">Fungsi</th><th>Apa yang ia buat</th><th style="width:14%">Bab</th></tr>
+    <tr><td>🖥 Pantau skrin live</td><td>Gambar skrin semua PC pelajar dikemas kini setiap beberapa saat. Tekan satu PC untuk skrin besar (setiap 1 saat).</td><td>5.1, 5.2</td></tr>
+    <tr><td>🪟 Aktiviti semasa</td><td>Nama pengguna, tetingkap yang sedang dibuka dan senarai aplikasi bagi setiap PC.</td><td>5.2</td></tr>
+    <tr><td>🔗 Hantar link</td><td>Paste link dan ia terus dibuka dalam Google Chrome di semua PC atau PC yang dipilih.</td><td>5.4</td></tr>
+    <tr><td>🔒 Kunci skrin</td><td>Skrin pelajar ditutup dengan mesej cikgu, contohnya "Pandang ke hadapan".</td><td>5.5</td></tr>
+    <tr><td>💬 Mesej</td><td>Tetingkap mesej muncul di skrin pelajar.</td><td>5.5</td></tr>
+    <tr><td>🔓 Full Access</td><td>Satu suis untuk matikan SEMUA sekatan, untuk semua PC atau satu PC sahaja. Hidupkan semula bila-bila masa.</td><td>5.6</td></tr>
+    <tr><td>🔐 Kawalan install</td><td>Installer pelajar ditutup. Cikgu terima alert di Telegram dengan butang <b>Proceed / Tolak</b>.</td><td>5.7</td></tr>
+    <tr><td>🌐 Sekatan laman web</td><td>YouTube, TikTok, laman game dan lain-lain disekat dalam Chrome &amp; Edge. SafeSearch dipaksa.</td><td>5.8</td></tr>
+    <tr><td>🎮 Sekatan program/game</td><td>Steam, Roblox, Minecraft dan lain-lain ditutup serta-merta, termasuk game dari USB.</td><td>5.9</td></tr>
+    <tr><td>📋 Log aktiviti &amp; alert</td><td>Sejarah semua kejadian. Alert penting dihantar ke Telegram.</td><td>5.10</td></tr>
+    <tr><td>📱 App Android</td><td>Imbas QR sekali, kemudian buka dashboard di sekolah atau di rumah.</td><td>7</td></tr>
+    <tr><td>✈️ Bot Telegram</td><td>Alert, butang Proceed/Tolak dan arahan seperti <code>/lock</code> dan <code>/link</code>.</td><td>6</td></tr>
+    <tr><td>🌍 Akses luar sekolah</td><td>Dashboard boleh dibuka dari rumah melalui link https yang selamat.</td><td>3.5</td></tr>
+  </table>
+
+  <h2 data-toc="1.2 Bagaimana sistem berfungsi" data-sub>1.2 Bagaimana sistem berfungsi</h2>
+  <div class="diagram">
+    <svg viewBox="0 0 700 250" width="100%" font-family="Inter, sans-serif" font-size="12">
+      <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#0f766e"/></marker></defs>
+      <rect x="10" y="20" width="170" height="60" rx="10" fill="#e6f4f2" stroke="#0f766e"/>
+      <text x="95" y="45" text-anchor="middle" font-weight="700">📱 Phone cikgu</text>
+      <text x="95" y="64" text-anchor="middle" fill="#5d6b78" font-size="11">App Android + Telegram</text>
+      <rect x="10" y="160" width="170" height="60" rx="10" fill="#e6f4f2" stroke="#0f766e"/>
+      <text x="95" y="185" text-anchor="middle" font-weight="700">💻 PC guru (browser)</text>
+      <text x="95" y="204" text-anchor="middle" fill="#5d6b78" font-size="11">Ikon di Desktop</text>
+      <rect x="255" y="55" width="190" height="130" rx="12" fill="#0f766e"/>
+      <text x="350" y="88" text-anchor="middle" fill="#fff" font-weight="700" font-size="14">SERVER</text>
+      <text x="350" y="108" text-anchor="middle" fill="#ccfbf1">dalam PC guru</text>
+      <text x="350" y="132" text-anchor="middle" fill="#fff" font-size="11">Dashboard · Bot Telegram</text>
+      <text x="350" y="150" text-anchor="middle" fill="#fff" font-size="11">Akses luar sekolah</text>
+      <text x="350" y="168" text-anchor="middle" fill="#ccfbf1" font-size="10">hidup sendiri bila PC dibuka</text>
+      <rect x="520" y="20" width="170" height="200" rx="10" fill="#fff" stroke="#0f766e"/>
+      <text x="605" y="45" text-anchor="middle" font-weight="700">🖥 25 PC pelajar</text>
+      <text x="605" y="65" text-anchor="middle" fill="#5d6b78" font-size="11">Agent (tidak boleh ditutup)</text>
+      <text x="532" y="95" font-size="11">• hantar skrin &amp; aktiviti</text>
+      <text x="532" y="117" font-size="11">• sekat web, game, install</text>
+      <text x="532" y="139" font-size="11">• buka link dari cikgu</text>
+      <text x="532" y="161" font-size="11">• kunci skrin &amp; mesej</text>
+      <text x="532" y="183" font-size="11">• sekatan kekal walaupun</text>
+      <text x="542" y="199" font-size="11">PC guru tutup</text>
+      <line x1="180" y1="50" x2="252" y2="95" stroke="#0f766e" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="180" y1="190" x2="252" y2="150" stroke="#0f766e" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="448" y1="105" x2="517" y2="105" stroke="#0f766e" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="517" y1="135" x2="448" y2="135" stroke="#0f766e" stroke-width="2" marker-end="url(#ar)"/>
+      <text x="482" y="98" text-anchor="middle" font-size="10" fill="#5d6b78">arahan</text>
+      <text x="482" y="150" text-anchor="middle" font-size="10" fill="#5d6b78">skrin</text>
+    </svg>
+  </div>
+  <p>Sistem ini ada <b>3 bahagian</b>:</p>
+  <ol>
+    <li><b>Server di PC guru:</b> otak sistem. Ia dipasang dengan <code>PCMM-Guru-Setup.exe</code> dan hidup sendiri setiap kali PC guru dibuka.</li>
+    <li><b>Agent di PC pelajar:</b> program kecil yang dipasang dengan <code>PCMM-Pelajar-Setup.exe</code>. Ia berjalan sebagai SYSTEM, jadi akaun pelajar tidak boleh menutupnya.</li>
+    <li><b>Dashboard:</b> dibuka di PC guru (browser), di phone (app Android) atau dikawal melalui Telegram.</li>
+  </ol>
+
+  <h2 data-toc="1.3 Keperluan" data-sub>1.3 Keperluan</h2>
+  <table>
+    <tr><th>Perkara</th><th>Keperluan</th></tr>
+    <tr><td>PC guru</td><td>Windows 10/11 (64-bit), dalam rangkaian yang sama dengan PC pelajar. Perlu internet untuk Telegram &amp; akses luar sekolah.</td></tr>
+    <tr><td>PC pelajar</td><td>Windows 10/11 (64-bit). Satu akaun <b>Administrator</b> (untuk cikgu) dan akaun pelajar jenis <b>Standard User</b>.</td></tr>
+    <tr><td>Pelayar di PC pelajar</td><td>Google Chrome atau Microsoft Edge (pelayar lain disekat secara lalai).</td></tr>
+    <tr><td>Phone</td><td>Android 7.0 ke atas untuk app. iPhone boleh guna browser + Telegram.</td></tr>
+    <tr><td>Telegram</td><td>Akaun Telegram cikgu (percuma) untuk alert &amp; butang Proceed/Tolak.</td></tr>
+  </table>
+</section>
+
+<!-- ================= 2. MULA CEPAT ================= -->
+<section class="chapter">
+  <h1 data-toc="2. Mula cepat (ringkasan)"><span class="num">2</span>Mula cepat</h1>
+  <p>Ringkasan keseluruhan pemasangan. Butiran setiap langkah ada dalam Bab 3.</p>
+  <div class="diagram">
+    <div class="flow">
+      <div class="box"><span class="ico">💻</span><b>1. PC guru</b>Pasang <code>PCMM-Guru-Setup.exe</code> dan cipta password</div>
+      <div class="box"><span class="ico">✈️</span><b>2. Telegram</b>Buat bot di @BotFather, paste token dan tekan START</div>
+      <div class="box"><span class="ico">📱</span><b>3. Phone</b>Imbas QR, pasang app, imbas QR sambungan</div>
+      <div class="box"><span class="ico">🖥</span><b>4. PC pelajar</b>Pasang setup dan masukkan kod 6 digit</div>
+      <div class="box"><span class="ico">✅</span><b>5. Siap</b>Pantau dari PC guru atau phone</div>
+    </div>
+  </div>
+  <table>
+    <tr><th style="width:8%">#</th><th style="width:30%">Langkah</th><th>Di mana</th><th style="width:14%">Masa</th></tr>
+    <tr><td>1</td><td>Pasang server di PC guru</td><td>Muat turun <code>PCMM-Guru-Setup.exe</code> dari halaman Releases</td><td>5 minit</td></tr>
+    <tr><td>2</td><td>Sambung Telegram</td><td>Dashboard → <b>Tetapan</b> → kad <b>Telegram</b></td><td>3 minit</td></tr>
+    <tr><td>3</td><td>Pasang app phone</td><td>Dashboard → <b>Tetapan</b> → kad <b>App phone</b></td><td>3 minit</td></tr>
+    <tr><td>4</td><td>Pasang di setiap PC pelajar</td><td>Di PC pelajar: <code>http://IP-PC-guru:8000/pasang</code></td><td>2 minit / PC</td></tr>
+    <tr><td>5</td><td>(Pilihan) Akses luar sekolah</td><td>Dashboard → <b>Tetapan</b> → <b>Akses dari luar sekolah</b></td><td>1 minit</td></tr>
+    <tr><td>6</td><td>(Disyorkan) Sekatan router</td><td>NextDNS di setting router</td><td>10 minit</td></tr>
+  </table>
+  <div class="note"><b>📥 Link muat turun</b>
+    Halaman Releases: <code>github.com/akmalhakim-96/pcmonitormaster/releases</code><br>
+    Muat turun <b>satu fail sahaja</b> di PC guru: <code>PCMM-Guru-Setup.exe</code>. Setup PC pelajar dan app Android sudah ada di dalamnya.</div>
+</section>
+
+<!-- ================= 3. PEMASANGAN ================= -->
+<section class="chapter">
+  <h1 data-toc="3. Pemasangan"><span class="num">3</span>Pemasangan</h1>
+
+  <h2 data-toc="3.1 Pasang di PC guru" data-sub>3.1 Pasang di PC guru</h2>
+  <ol class="steps">
+    <li>Di PC guru, muat turun <b><code>PCMM-Guru-Setup.exe</code></b> dari halaman Releases.</li>
+    <li>Jalankan fail itu. Tekan <b>Yes</b> bila Windows meminta kebenaran admin.
+      <div class="warn"><b>⚠️ "Windows protected your PC"</b>Jika amaran biru ini muncul, klik <b>More info</b> dan pilih <b>Run anyway</b>. Amaran ini muncul kerana program belum ditandatangani secara digital; ia tidak bermaksud program ini berbahaya.</div></li>
+    <li>Tekan <b>Next</b> dan <b>Install</b>. Pemasang akan:
+      <ul><li>memasang server di <code>C:\Program Files\PC Monitor Master</code></li>
+      <li>membuka Windows Firewall untuk PC pelajar dan phone</li>
+      <li>mendaftar server supaya <b>hidup sendiri</b> setiap kali PC guru dihidupkan</li>
+      <li>mencipta ikon <b>PC Monitor Master</b> di Desktop</li></ul></li>
+    <li>Selepas siap, dashboard dibuka. <b>Cipta password</b> (sekurang-kurangnya 6 aksara) dan tekan <b>Mula</b>.</li>
+  </ol>
+  <figure><img src="img/01-setup.png" style="width:72%"><figcaption>Rajah 3.1: Skrin setup pertama. Ia hanya muncul sekali, di PC guru.</figcaption></figure>
+  <div class="tip"><b>💡 Tetapkan IP PC guru</b>Di setting router, cari <i>DHCP Reservation</i> / <i>Address Reservation</i> dan tetapkan IP yang tetap untuk PC guru. Dengan itu alamat dashboard (contoh <code>http://192.168.1.10:8000</code>) tidak bertukar.</div>
+  <div class="note"><b>🔒 Keselamatan</b>Password hanya boleh dicipta dari PC guru sendiri. Orang lain dalam rangkaian atau internet tidak boleh mencipta password pertama.</div>
+
+  <h2 data-toc="3.2 Sambung Telegram" data-sub>3.2 Sambung Telegram</h2>
+  <p>Telegram digunakan untuk alert ke phone dan butang <b>Proceed / Tolak</b> bagi permohonan install.</p>
+  <div class="two">
+    <div>
+      <ol class="steps">
+        <li>Di phone, buka Telegram dan cari <b>@BotFather</b>.</li>
+        <li>Hantar <code>/newbot</code>. Beri nama bot (contoh <i>Makmal Cikgu Bot</i>) dan username yang berakhir dengan <code>bot</code>.</li>
+        <li>BotFather memberi <b>token</b>, contohnya <code>7123456789:AAH…</code>. Salin token itu.</li>
+        <li>Di dashboard: <b>Tetapan</b> → kad <b>Telegram</b>. Paste token dan tekan <b>Sambung</b>.</li>
+        <li>Tekan <b>Buka Telegram</b> (atau imbas QR yang dipaparkan) dan tekan <b>START</b>.</li>
+        <li>Kad bertukar kepada <span class="pill teal">✅ Disambung</span>. Tekan <b>Hantar ujian</b> untuk mencuba.</li>
+      </ol>
+    </div>
+    <figure style="margin-top:0"><img src="img/12-telegram.png"><figcaption>Rajah 3.2: Kad Telegram sebelum disambung.</figcaption></figure>
+  </div>
+  <div class="note"><b>🔒 Hanya cikgu</b>Bot hanya menerima arahan daripada akaun Telegram yang menekan START semasa proses menyambung (tempoh 15 minit). Orang lain yang menjumpai bot anda tidak boleh mengawalnya.</div>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="3.3 Pasang app Android" data-sub>3.3 Pasang app Android</h2>
+  <figure><img src="img/11-tetapan-sistem.png"><figcaption>Rajah 3.3: Tetapan sistem: kad App phone, Pasang di PC pelajar, Telegram dan Akses luar sekolah.</figcaption></figure>
+  <ol class="steps">
+    <li>Pastikan phone bersambung ke <b>WiFi sekolah</b> (rangkaian yang sama dengan PC guru).</li>
+    <li>Di dashboard PC guru: <b>Tetapan</b> → kad <b>App phone</b>. Imbas <b>QR pertama</b> dengan kamera phone. Halaman muat turun akan dibuka.</li>
+    <li>Tekan <b>Muat turun app Android</b> dan buka fail <code>PCMonitorMaster.apk</code>. Jika diminta, benarkan <b>Install unknown apps</b> untuk Chrome.</li>
+    <li>Buka app <b>PC Monitor</b> dan tekan <b>📷 Imbas QR</b>.</li>
+    <li>Imbas <b>QR kedua</b> di kad App phone. Dashboard terus dibuka dalam app.</li>
+  </ol>
+  <div class="tip"><b>📱 iPhone</b>Buka alamat dashboard (contoh <code>http://192.168.1.10:8000</code>) dalam Safari. Tekan <b>Share</b> dan pilih <b>Add to Home Screen</b>. Untuk alert, gunakan Telegram.</div>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="3.4 Pasang di PC pelajar" data-sub>3.4 Pasang di PC pelajar</h2>
+  <h3>A. Sediakan akaun pelajar (WAJIB)</h3>
+  <p>Ini langkah paling penting. Akaun pelajar mesti <b>Standard User</b>, bukan Administrator. Jika tidak, pelajar masih boleh memasang program.</p>
+  <ol class="steps">
+    <li>Buka <b>Settings</b> → <b>Accounts</b> → <b>Other users</b>.</li>
+    <li>Pastikan ada satu akaun <b>Administrator</b> dengan password yang hanya cikgu tahu.</li>
+    <li>Pada akaun pelajar, tekan <b>Change account type</b> dan pilih <b>Standard User</b>.</li>
+  </ol>
+  <h3>B. Pasang agent</h3>
+  <div class="two-phone">
+    <div>
+      <ol class="steps">
+        <li>Log masuk ke PC pelajar sebagai <b>Administrator</b>.</li>
+        <li>Buka Chrome dan pergi ke alamat di kad <b>Pasang di PC pelajar</b>, contohnya <code>http://192.168.1.10:8000/pasang</code>.</li>
+        <li>Tekan <b>Muat turun Setup PC Pelajar</b> dan jalankan fail itu. Tekan <b>Yes</b>.<br><span class="muted small">Atau salin <code>PCMM-Pelajar-Setup.exe</code> dari pendrive.</span></li>
+        <li>Tetingkap setup mencari PC guru secara automatik. Isikan <b>Nama PC</b> (contoh <code>PC01</code>) dan <b>Kod pemasangan</b> 6 digit dari dashboard.</li>
+        <li>Tekan <b>Pasang</b>. PC itu muncul di tab <b>Makmal</b> dalam beberapa saat.</li>
+      </ol>
+    </div>
+    <figure style="margin-top:0"><img class="phone" src="img/15-pasang-phone.png" style="max-height:80mm"><figcaption>Rajah 3.4: Halaman <code>/pasang</code>.</figcaption></figure>
+  </div>
+<div class="two" style="grid-template-columns:1.15fr 1fr">
+<div>
+  <div class="mock-label">Gambaran: tetingkap setup di PC pelajar</div>
+  <div class="win">
+    <div class="bar"><span>Setup PC Pelajar - PC Monitor Master</span><span>– ☐ ✕</span></div>
+    <div class="body">
+      <h4>🖥 Setup PC Pelajar</h4>
+      <p class="small">PC ini akan dipantau oleh PC Monitor Master.</p>
+      <div class="field"><span>PC guru:</span><div class="input">192.168.1.10:8000</div></div>
+      <div class="hint">✅ Dijumpai: PC-GURU</div>
+      <div class="field" style="margin-top:3mm"><span>Nama PC ini:</span><div class="input">PC01</div></div>
+      <div class="hint">Contoh: PC01, PC02 …</div>
+      <div class="field" style="margin-top:3mm"><span>Kod pemasangan:</span><div class="input code">490971</div></div>
+      <div class="hint">6 digit, dari dashboard: Tetapan → Pasang di PC pelajar</div>
+      <div class="wbtns"><span class="wbtn">Batal</span><span class="wbtn go">Pasang</span></div>
+    </div>
+  </div>
+</div>
+<div>
+  <div class="note"><b>🔢 Kod pemasangan</b>Kod 6 digit memastikan hanya cikgu boleh menambah PC ke dalam sistem. Tekan <b>🔄 Tukar kod</b> untuk menukarnya. PC yang sudah dipasang tidak terjejas.</div>
+  <div class="tip"><b>🔁 Reboot Restore Rx / Deep Freeze</b>Jika makmal guna perisian "freeze", pasang agent <b>sebelum</b> mengaktifkan freeze.</div>
+</div>
+</div>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="3.5 Akses dari luar sekolah" data-sub>3.5 Akses dari luar sekolah</h2>
+  <div class="two">
+    <div>
+      <p>Hidupkan suis <b>Benarkan akses dari luar sekolah</b> di <b>Tetapan</b>. Satu link <code>https://….trycloudflare.com</code> akan muncul.</p>
+      <ul>
+        <li>Link ini <b>selamat (https)</b> dan tetap memerlukan password.</li>
+        <li>Link <b>bertukar</b> setiap kali PC guru dihidupkan semula. Anda tidak perlu menyalinnya:
+          <ul><li>app phone mencari link terkini sendiri</li>
+          <li>bot Telegram <b>memin</b> link terkini di atas chat anda</li></ul></li>
+        <li>PC guru mesti <b>hidup</b> dan bersambung ke internet.</li>
+      </ul>
+    </div>
+    <figure style="margin-top:0"><img src="img/13-akses-luar.png"><figcaption>Rajah 3.5: Akses luar sekolah aktif.</figcaption></figure>
+  </div>
+  <div class="warn"><b>🔐 Password kuat</b>Bila akses luar dihidupkan, dashboard boleh dicapai dari internet. Gunakan password yang kuat. Selepas 5 cubaan salah, log masuk disekat selama 10 minit dan alert dihantar ke Telegram.</div>
+
+  <h2 data-toc="3.6 Sekatan di router (disyorkan)" data-sub>3.6 Sekatan di router (disyorkan)</h2>
+  <p>Agent menyekat laman web dalam Chrome dan Edge di PC pelajar. Untuk lapisan tambahan yang meliputi <b>seluruh WiFi</b> (termasuk phone pelajar), gunakan <b>NextDNS</b> (percuma):</p>
+  <ol class="steps">
+    <li>Daftar di <code>nextdns.io</code>.</li>
+    <li>Di tab <b>Parental Control</b>, sekat kategori <i>Games, Social Networks, Porn, Gambling, Proxies/VPN</i> dan aplikasi seperti <i>YouTube, TikTok, Roblox</i>.</li>
+    <li>Di tab <b>Setup</b>, salin dua alamat <b>IPv4 DNS</b>.</li>
+    <li>Log masuk ke router. Di bahagian <b>DNS</b> (biasanya dalam <i>WAN</i> atau <i>DHCP</i>), masukkan alamat NextDNS.</li>
+  </ol>
+  <p class="small muted">Agent sudah mematikan "Secure DNS" dalam Chrome &amp; Edge, jadi pelajar tidak boleh mengelak sekatan router melalui setting pelayar.</p>
+</section>
+
+<!-- ================= 4. DASHBOARD ================= -->
+<section class="chapter">
+  <h1 data-toc="4. Mengenali dashboard"><span class="num">4</span>Mengenali dashboard</h1>
+  <h2 data-toc="4.1 Log masuk" data-sub>4.1 Log masuk</h2>
+  <div class="two">
+    <figure style="margin-top:0"><img src="img/02-login.png" style="width:78%"><figcaption>Rajah 4.1: Skrin log masuk.</figcaption></figure>
+    <div>
+      <p>Buka dashboard dengan salah satu cara:</p>
+      <ul>
+        <li><b>PC guru:</b> ikon <b>PC Monitor Master</b> di Desktop (<code>http://localhost:8000</code>)</li>
+        <li><b>Phone:</b> app <b>PC Monitor</b></li>
+        <li><b>Laptop dalam WiFi sekolah:</b> <code>http://IP-PC-guru:8000</code></li>
+        <li><b>Dari rumah:</b> link https di Tetapan atau mesej yang dipin di Telegram</li>
+      </ul>
+      <p>Masukkan password dan tekan <b>Log Masuk</b>. Anda kekal log masuk selama 30 hari pada peranti itu.</p>
+    </div>
+  </div>
+
+  <h2 data-toc="4.2 Susun atur skrin" data-sub>4.2 Susun atur skrin</h2>
+  <figure><img src="img/03-makmal.png" style="width:40%"><figcaption>Rajah 4.2: Dashboard di PC guru (tab Makmal).</figcaption></figure>
+  <table>
+    <tr><th style="width:30%">Bahagian</th><th>Penerangan</th></tr>
+    <tr><td><b>● live</b> (bawah nama)</td><td>Hijau bermaksud dashboard bersambung dan dikemas kini secara langsung. Merah bermaksud terputus; ia akan cuba sambung semula sendiri.</td></tr>
+    <tr><td><b>25/25 online</b></td><td>Bilangan PC pelajar yang hidup berbanding jumlah PC berdaftar.</td></tr>
+    <tr><td><b>Suis Full Access</b></td><td>Matikan / hidupkan semula semua sekatan untuk semua PC (Bab 5.6).</td></tr>
+    <tr><td><b>🖥 Makmal</b></td><td>Skrin semua PC dan butang tindakan pantas.</td></tr>
+    <tr><td><b>🔐 Install</b></td><td>Permohonan pemasangan. Lencana merah menunjukkan bilangan permohonan yang menunggu.</td></tr>
+    <tr><td><b>🔗 Link</b></td><td>Hantar link dan sejarah link.</td></tr>
+    <tr><td><b>📋 Aktiviti</b></td><td>Log semua kejadian dan alert.</td></tr>
+    <tr><td><b>⚙️ Tetapan</b></td><td>App phone, PC pelajar, Telegram, akses luar, senarai sekatan dan password.</td></tr>
+  </table>
+</section>
+
+<!-- ================= 5. FUNGSI ================= -->
+<section class="chapter">
+  <h1 data-toc="5. Fungsi dashboard"><span class="num">5</span>Fungsi dashboard</h1>
+
+  <h2 data-toc="5.1 Pantau skrin live" data-sub>5.1 Pantau skrin live</h2>
+  <div class="two-phone">
+    <div>
+      <p>Tab <b>🖥 Makmal</b> menunjukkan semua PC pelajar. Setiap kad memaparkan:</p>
+      <ul>
+        <li><b>Gambar skrin</b>, dikemas kini setiap 5 saat (boleh ditukar di Tetapan)</li>
+        <li><b>Titik hijau</b> (online) atau kelabu (offline)</li>
+        <li><b>Nama PC</b> dan <b>nama pelajar</b> yang log masuk</li>
+        <li><b>Tetingkap yang sedang dibuka</b>, contohnya "Canva - Poster Sains - Google Chrome"</li>
+      </ul>
+      <p>Tanda kecil di penjuru kad:</p>
+      <table>
+        <tr><th>Tanda</th><th>Maksud</th></tr>
+        <tr><td><span class="pill warn">FULL</span></td><td>Full Access aktif untuk PC ini (tiada sekatan)</td></tr>
+        <tr><td>🔒</td><td>Skrin sedang dikunci</td></tr>
+        <tr><td>⚠️</td><td>Perlindungan tidak berjalan. Restart PC itu</td></tr>
+      </table>
+      <p class="small muted">Gambar skrin hanya dihantar bila dashboard sedang dibuka, jadi rangkaian sekolah tidak terbeban bila cikgu tidak memantau.</p>
+    </div>
+    <figure style="margin-top:0"><img class="phone" src="img/04-makmal-phone.png" style="max-height:135mm"><figcaption>Rajah 5.1: Tab Makmal di phone.</figcaption></figure>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.2 Butiran satu PC" data-sub>5.2 Butiran satu PC</h2>
+  <p>Tekan mana-mana kad PC untuk membuka butirannya. Skrin besar dikemas kini <b>setiap 1 saat</b>.</p>
+  <figure><img src="img/05-pc-detail.png" style="width:54%"><figcaption>Rajah 5.2: Butiran PC04: skrin live, maklumat, butang tindakan dan aktiviti terkini.</figcaption></figure>
+  <table>
+    <tr><th style="width:30%">Bahagian</th><th>Penerangan</th></tr>
+    <tr><td>Maklumat</td><td>Status online, nama pelajar, alamat IP, tetingkap yang sedang dibuka dan senarai aplikasi yang terbuka.</td></tr>
+    <tr><td>Full Access PC ini</td><td>Matikan sekatan untuk PC ini sahaja, contohnya untuk pelajar yang perlu memasang program projek.</td></tr>
+    <tr><td>🔗 Link · 🔒 Kunci · 🔓 Buka · 💬 Mesej</td><td>Tindakan untuk PC ini sahaja.</td></tr>
+    <tr><td>Aktiviti terkini</td><td>Sejarah tetingkap yang dibuka, program yang disekat, permohonan install, dan lain-lain.</td></tr>
+  </table>
+
+  <h2 data-toc="5.3 Pilih beberapa PC" data-sub>5.3 Pilih beberapa PC</h2>
+  <p>Secara lalai, butang tindakan di tab Makmal (Hantar Link, Kunci Skrin, Buka Kunci, Mesej) dihantar ke <b>SEMUA PC</b>. Untuk sekumpulan PC sahaja:</p>
+  <ol class="steps">
+    <li>Tekan <b>☑️ Pilih PC</b>.</li>
+    <li>Tekan kad PC yang dikehendaki. Tanda ✓ dan bingkai hijau akan muncul.</li>
+    <li>Tekan butang tindakan. Ia hanya dihantar ke PC yang dipilih.</li>
+    <li>Tekan <b>☑️ Pilih PC</b> sekali lagi untuk keluar dari mod pilih.</li>
+  </ol>
+  <figure><img src="img/06-pilih-pc.png" style="width:62%"><figcaption>Rajah 5.3: Empat PC dipilih (PC02, PC03, PC07, PC08).</figcaption></figure>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.4 Hantar link ke PC pelajar" data-sub>5.4 Hantar link ke PC pelajar</h2>
+  <p>Link yang dihantar terus dibuka dalam <b>Google Chrome</b> di PC pelajar. Jika Chrome tiada, Microsoft Edge digunakan.</p>
+  <figure><img src="img/08-link.png" style="width:74%"><figcaption>Rajah 5.4: Tab Link dan sejarah link.</figcaption></figure>
+  <h3>Cara 1: Tab Link</h3>
+  <ol class="steps">
+    <li>Buka tab <b>🔗 Link</b>.</li>
+    <li>Paste link di kotak, atau tekan <b>📋 Paste</b>.</li>
+    <li>Pilih <b>Semua PC</b> atau satu PC, kemudian tekan <b>Hantar</b>.</li>
+  </ol>
+  <h3>Cara 2: Butang Hantar Link</h3>
+  <p>Di tab Makmal, tekan <b>🔗 Hantar Link</b> (ke semua PC atau PC yang dipilih), atau tekan <b>🔗 Link</b> dalam butiran satu PC.</p>
+  <h3>Cara 3: Kongsi dari phone</h3>
+  <p>Di WhatsApp, Chrome atau YouTube pada phone, tekan <b>Share</b> dan pilih <b>PC Monitor</b>. App terbuka dengan link itu sudah diisi; pilih PC dan tekan Hantar.</p>
+  <h3>Cara 4: Telegram</h3>
+  <p>Hantar <code>/link https://forms.gle/abc</code> kepada bot.</p>
+  <div class="note"><b>▶️ Link YouTube untuk pelajaran</b>Walaupun YouTube disekat, link yang dihantar oleh cikgu <b>dibenarkan untuk hari itu sahaja</b>. Contohnya, jika cikgu menghantar satu video YouTube, pelajar boleh menonton video itu tetapi tidak boleh melayari YouTube sesuka hati.</div>
+  <p>Bahagian <b>Link terdahulu</b> menyimpan link yang pernah dihantar. Tekan <b>↻ Hantar semula</b> untuk menghantarnya sekali lagi.</p>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.5 Kunci skrin dan hantar mesej" data-sub>5.5 Kunci skrin dan hantar mesej</h2>
+  <div class="two">
+    <div>
+      <h3>🔒 Kunci skrin</h3>
+      <ol class="steps">
+        <li>Tekan <b>🔒 Kunci Skrin</b> (semua / PC dipilih) atau <b>🔒 Kunci</b> dalam butiran PC.</li>
+        <li>Taip mesej yang akan dipaparkan (lalai: <i>Sila pandang ke hadapan 👀</i>) dan tekan OK.</li>
+        <li>Skrin pelajar ditutup sepenuhnya. Pelajar tidak boleh menggunakan PC.</li>
+        <li>Tekan <b>🔓 Buka Kunci</b> untuk membuka semula.</li>
+      </ol>
+      <p class="small muted">Jika PC dihidupkan semula semasa dikunci, ia akan terkunci semula secara automatik.</p>
+    </div>
+    <div>
+      <div class="mock-label">Gambaran: skrin pelajar semasa dikunci</div>
+      <div class="lock"><div class="big">🔒</div><div class="msg">Sila pandang ke hadapan 👀</div><div class="s">Skrin dikunci oleh cikgu</div></div>
+    </div>
+  </div>
+  <div class="two" style="margin-top:6mm">
+    <div>
+      <h3>💬 Hantar mesej</h3>
+      <ol class="steps">
+        <li>Tekan <b>💬 Mesej</b> (semua / PC dipilih) atau dalam butiran PC.</li>
+        <li>Taip mesej, contohnya <i>"Simpan kerja anda. 5 minit lagi."</i></li>
+        <li>Tetingkap mesej muncul di atas semua program di PC pelajar.</li>
+      </ol>
+    </div>
+    <div>
+      <div class="mock-label">Gambaran: mesej di skrin pelajar</div>
+      <div class="win" style="max-width:85mm">
+        <div class="bar"><span>Mesej daripada Cikgu</span><span>✕</span></div>
+        <div class="body dark" style="text-align:center">
+          <h4>💬 Mesej daripada Cikgu</h4>
+          <p>Simpan kerja anda. 5 minit lagi.</p>
+          <span class="wbtn go" style="display:inline-block;padding:1mm 8mm">OK</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.6 Full Access (matikan semua sekatan)" data-sub>5.6 Full Access: matikan semua sekatan</h2>
+  <p><b>Full Access</b> mematikan semua sekatan: laman web, program/game, kawalan install, SafeSearch dan sekatan Task Manager. Ia berguna semasa cikgu sendiri menggunakan PC pelajar, semasa penyelenggaraan, atau untuk aktiviti khas.</p>
+  <figure><img src="img/14-full-access.png"><figcaption>Rajah 5.6: Full Access aktif untuk semua PC: banner jingga dan tanda FULL pada setiap PC.</figcaption></figure>
+  <table>
+    <tr><th style="width:30%">Untuk</th><th>Cara</th></tr>
+    <tr><td><b>Semua PC</b></td><td>Suis <b>Full Access</b> di bahagian atas dashboard. Sahkan dalam dialog. Banner jingga muncul.</td></tr>
+    <tr><td><b>Satu PC</b></td><td>Tekan kad PC dan hidupkan suis <b>Full Access PC ini</b>.</td></tr>
+    <tr><td><b>Telegram</b></td><td><code>/full_on</code> (semua), <code>/full_on PC05</code> (satu PC), <code>/full_off</code> untuk hidupkan semula sekatan.</td></tr>
+  </table>
+  <div class="warn"><b>⚠️ Jangan lupa matikan</b>Selagi Full Access hidup, pelajar boleh membuka apa sahaja. Setiap kali Full Access dihidupkan atau dimatikan, notifikasi dihantar ke Telegram sebagai peringatan.</div>
+  <p class="small muted">Mematikan Full Access untuk semua PC juga mematikan Full Access yang dihidupkan untuk PC individu.</p>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.7 Kawalan install (Proceed / Tolak)" data-sub>5.7 Kawalan install: Proceed / Tolak dari phone</h2>
+  <p>Pelajar tidak boleh memasang program tanpa kebenaran cikgu. Beginilah prosesnya:</p>
+  <div class="diagram">
+    <div class="flow">
+      <div class="box"><span class="ico">🎮</span><b>Pelajar</b>Jalankan installer, atau program dari Downloads/USB</div>
+      <div class="box"><span class="ico">🛑</span><b>Agent</b>Program ditutup serta-merta</div>
+      <div class="box"><span class="ico">✈️</span><b>Telegram cikgu</b>Alert dengan butang ✅ Proceed / ❌ Tolak</div>
+      <div class="box"><span class="ico">👆</span><b>Cikgu tekan</b>di phone, dashboard atau app</div>
+      <div class="box"><span class="ico">📦</span><b>Pasang / Tolak</b>Pelajar dimaklumkan</div>
+    </div>
+  </div>
+  <div class="two">
+    <div>
+      <h3>Apa yang dikesan</h3>
+      <ul>
+        <li>Fail <b>setup / installer</b> (<code>.exe</code>, <code>.msi</code>)</li>
+        <li>Sebarang program yang dijalankan dari <b>Downloads</b>, <b>Desktop</b> atau <b>pendrive USB</b>, termasuk game "portable"</li>
+        <li>Tetingkap <b>password admin Windows (UAC)</b>. Ia ditutup, dan pelajar diminta memilih fail untuk dimohon.</li>
+      </ul>
+      <h3>Meluluskan dari Telegram</h3>
+      <p>Tekan <b>✅ Proceed</b> atau <b>❌ Tolak</b> terus pada mesej. Mesej akan dikemas kini dengan keputusan dan nama cikgu.</p>
+    </div>
+    <div>
+      <div class="mock-label">Gambaran: alert di Telegram</div>
+      <div class="tg">
+        <div class="head"><span class="av">PC</span> Makmal Cikgu Bot</div>
+        <div class="msg">🔐 <b>Permohonan install</b><br>PC: <b>PC18</b><br>Pengguna: Hana<br>Fail: <code>Scratch Desktop Setup 3.29.exe</code> (93.5 MB)<br>Lokasi: <code>C:\Users\Hana\Downloads\…</code></div>
+        <div class="kb"><div>✅ Proceed</div><div>❌ Tolak</div></div>
+        <div class="msg">🚫 <b>PC12</b> (Iman) cuba buka <code>RobloxPlayerBeta.exe</code>. Program telah ditutup.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="chapter">
+  <h3>Meluluskan dari dashboard</h3>
+  <p>Buka tab <b>🔐 Install</b>. Permohonan yang menunggu bertanda jingga, dengan butang <b>❌ Tolak</b> dan <b>✅ Proceed</b>. Permohonan lama menunjukkan status: <span class="pill teal">Dipasang</span> <span class="pill warn">Menunggu</span> <span class="pill" style="background:#fde8e8;color:#b91c1c">Ditolak</span>.</p>
+  <figure><img src="img/07-install.png" style="width:85%"><figcaption>Rajah 5.7: Tab Install: satu permohonan menunggu dan satu ditolak.</figcaption></figure>
+  <div class="two">
+    <div>
+      <h3>Apa yang pelajar nampak</h3>
+      <p>Bila prompt password admin disekat, pelajar melihat tetingkap ini untuk memilih fail yang mahu dipasang:</p>
+      <div class="win">
+        <div class="bar"><span>Perlukan kebenaran cikgu</span><span>✕</span></div>
+        <div class="body dark">
+          <h4>🔐 Pemasangan perlukan kebenaran cikgu</h4>
+          <p class="small">Pilih fail yang anda mahu pasang. Permohonan akan dihantar ke phone cikgu. Jika diluluskan, pemasangan bermula sendiri.</p>
+          <div class="list-mock" style="color:#17202a"><div class="sel">C:\Users\Hana\Downloads\Scratch Desktop Setup 3.29.exe</div><div>C:\Users\Hana\Desktop\setup_kamus.exe</div></div>
+          <div class="wbtns"><span class="wbtn" style="color:#17202a">Pilih fail lain…</span><span class="wbtn" style="color:#17202a">Batal</span><span class="wbtn go">Hantar permohonan</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h3>Selepas cikgu memutuskan</h3>
+      <ul>
+        <li><b>Proceed:</b> fail disalin ke folder selamat dan disemak (SHA-256) untuk memastikan ia tidak ditukar. Installer kemudian dibuka di skrin pelajar dengan kuasa admin, dan pelajar menerima mesej <i>"Cikgu telah meluluskan…"</i>.</li>
+        <li><b>Tolak:</b> pelajar menerima mesej <i>"Permohonan pemasangan … DITOLAK oleh cikgu."</i></li>
+      </ul>
+      <div class="warn"><b>⚠️ Luluskan dengan berhati-hati</b>Installer yang diluluskan berjalan dengan kuasa penuh. Luluskan hanya program yang anda kenali dan percayai.</div>
+      <p class="small muted">PC mesti online untuk diluluskan. Jika PC sudah dimatikan, tekan Proceed semula bila ia hidup.</p>
+    </div>
+  </div>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.8 Sekatan laman web" data-sub>5.8 Sekatan laman web &amp; program</h2>
+  <p>Semua senarai sekatan diurus di tab <b>⚙️ Tetapan</b>. Tekan <b>💾 Simpan Tetapan</b> dan perubahan berkuat kuasa di semua PC <b>serta-merta</b>.</p>
+  <figure><img src="img/10-tetapan-sekatan.png"><figcaption>Rajah 5.8: Senarai sekatan dan pilihan.</figcaption></figure>
+  <table>
+    <tr><th style="width:28%">Kotak</th><th>Cara isi</th><th style="width:32%">Contoh</th></tr>
+    <tr><td><b>🌐 Laman web disekat</b></td><td>Satu baris satu laman. Termasuk semua halaman dan subdomain laman itu.</td><td><code>youtube.com</code><br><code>tiktok.com</code></td></tr>
+    <tr><td><b>✅ Laman sentiasa dibenarkan</b></td><td>Pengecualian yang mengatasi sekatan. Boleh satu halaman khusus sahaja.</td><td><code>youtube.com/watch?v=abc123</code><br><code>classroom.google.com</code></td></tr>
+    <tr><td><b>🎮 Program disekat</b></td><td>Nama fail <code>.exe</code>. Guna <code>*</code> untuk "apa-apa".</td><td><code>steam.exe</code><br><code>minecraft*.exe</code></td></tr>
+  </table>
+  <h3>Pilihan</h3>
+  <table>
+    <tr><th style="width:42%">Pilihan</th><th>Maksud</th></tr>
+    <tr><td>Sekat install, perlu kebenaran cikgu</td><td>Hidupkan kawalan install (Bab 5.7).</td></tr>
+    <tr><td>Paksa SafeSearch Google &amp; YouTube Restricted</td><td>Carian Google dan Bing ditapis. YouTube dalam mod Restricted (jika dibenarkan).</td></tr>
+    <tr><td>Alert Telegram bila program disekat dibuka</td><td>Hantar alert setiap kali pelajar cuba membuka game atau program yang disekat (maksimum sekali setiap 5 minit bagi program yang sama).</td></tr>
+    <tr><td>Kekerapan gambar skrin (saat)</td><td>Selang kemas kini gambar kecil di tab Makmal (lalai 5 saat).</td></tr>
+  </table>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.9 Perlindungan automatik" data-sub>5.9 Perlindungan automatik</h2>
+  <p>Selain senarai di atas, agent juga melakukan perkara berikut secara automatik (kecuali bila Full Access aktif):</p>
+  <table>
+    <tr><th style="width:36%">Perlindungan</th><th>Penerangan</th></tr>
+    <tr><td>Mod Incognito / InPrivate</td><td>Disekat dalam Chrome dan Edge, supaya pelajar tidak boleh menyembunyikan sejarah.</td></tr>
+    <tr><td>Mod Guest</td><td>Disekat.</td></tr>
+    <tr><td>Extension pelayar</td><td>Pemasangan extension (contohnya VPN atau proxy) disekat.</td></tr>
+    <tr><td>Secure DNS (DoH)</td><td>Dimatikan supaya sekatan router (NextDNS) tidak boleh dielak.</td></tr>
+    <tr><td>Pelayar lain</td><td>Firefox, Opera, Brave dan Tor disekat secara lalai (ada dalam senarai Program disekat).</td></tr>
+    <tr><td>Task Manager</td><td>Disekat untuk akaun pelajar, supaya agent tidak boleh ditutup.</td></tr>
+    <tr><td>Agent ditutup</td><td>Bahagian skrin/link agent dilancarkan semula dalam 10 saat jika ditutup. Bahagian sekatan berjalan sebagai SYSTEM dan tidak boleh ditutup oleh pelajar.</td></tr>
+    <tr><td>PC guru tutup / tiada rangkaian</td><td>Sekatan <b>kekal berjalan</b> menggunakan tetapan terakhir.</td></tr>
+    <tr><td>Akaun Administrator</td><td>Tidak disekat. Cikgu bebas menggunakan PC pelajar dengan akaun admin.</td></tr>
+  </table>
+
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.10 Aktiviti dan alert" data-sub>5.10 Aktiviti dan alert</h2>
+  <p>Tab <b>📋 Aktiviti</b> merekod semua kejadian. Pilih <b>Alert sahaja</b> untuk melihat perkara penting sahaja (bertanda merah).</p>
+  <figure><img src="img/09-aktiviti.png" style="width:72%"><figcaption>Rajah 5.10: Aktiviti dengan penapis "Alert sahaja".</figcaption></figure>
+  <table>
+    <tr><th style="width:8%"></th><th style="width:38%">Jenis</th><th>Maksud</th></tr>
+    <tr><td>🚫</td><td>Program disekat</td><td>Pelajar cuba membuka program/game yang disekat</td></tr>
+    <tr><td>🔐</td><td>Minta install</td><td>Permohonan pemasangan baharu</td></tr>
+    <tr><td>🛡</td><td>Cubaan guna password admin disekat</td><td>Prompt UAC ditutup</td></tr>
+    <tr><td>✅ ❌ 📦 ⚠️</td><td>Install diluluskan / ditolak / bermula / gagal</td><td>Keputusan dan hasil permohonan</td></tr>
+    <tr><td>🪟</td><td>Buka</td><td>Tetingkap baharu dibuka oleh pelajar</td></tr>
+    <tr><td>🟢 ⚫</td><td>Online / Offline</td><td>PC dihidupkan / dimatikan</td></tr>
+    <tr><td>🔗 🔒 💬 🔓 ⚙️</td><td>Tindakan cikgu</td><td>Link, kunci, mesej, Full Access, tetapan</td></tr>
+  </table>
+  <p class="small muted">Log disimpan selama 30 hari di PC guru.</p>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.11 Tetapan sistem dan password" data-sub>5.11 Tetapan sistem &amp; password</h2>
+  <table>
+    <tr><th style="width:30%">Kad (tab Tetapan)</th><th>Fungsi</th></tr>
+    <tr><td>📱 App phone</td><td>QR untuk muat turun app Android dan QR untuk menyambung app (Bab 3.3).</td></tr>
+    <tr><td>🖥 Pasang di PC pelajar</td><td>Kod pemasangan 6 digit, alamat halaman <code>/pasang</code> dan butang <b>🔄 Tukar kod</b> (Bab 3.4).</td></tr>
+    <tr><td>✈️ Telegram</td><td>Sambung bot, <b>🔔 Hantar ujian</b>, <b>Tukar akaun</b> atau <b>Buang</b> (Bab 3.2).</td></tr>
+    <tr><td>🌐 Akses dari luar sekolah</td><td>Suis, link semasa dan <b>📋 Salin link</b> (Bab 3.5).</td></tr>
+    <tr><td>🔑 Tukar password</td><td>Masukkan password sekarang dan password baharu. Semua peranti lain akan dilog keluar.</td></tr>
+    <tr><td>Log Keluar</td><td>Log keluar dari peranti ini.</td></tr>
+  </table>
+  <div class="tip"><b>🔑 Lupa password?</b>Di PC guru, buka Notepad sebagai Administrator dan buka fail <code>C:\ProgramData\PCMonitorMasterServer\config.json</code>. Padam baris <code>dashboard_password_hash</code>, simpan, kemudian restart PC guru. Dashboard di PC guru akan meminta password baharu.</div>
+</section>
+
+<!-- ================= 6. TELEGRAM ================= -->
+<section class="chapter">
+  <h1 data-toc="6. Bot Telegram"><span class="num">6</span>Bot Telegram</h1>
+  <p>Selepas disambung (Bab 3.2), bot menghantar alert secara automatik dan menerima arahan daripada cikgu.</p>
+  <div class="two">
+    <div>
+      <h2>Arahan</h2>
+      <table>
+        <tr><th style="width:42%">Arahan</th><th>Fungsi</th></tr>
+        <tr><td><code>/help</code></td><td>Senarai arahan</td></tr>
+        <tr><td><code>/status</code></td><td>PC online, Full Access, permohonan menunggu</td></tr>
+        <tr><td><code>/pc</code></td><td>Senarai PC dan apa yang sedang dibuka</td></tr>
+        <tr><td><code>/link URL</code></td><td>Buka link di semua PC</td></tr>
+        <tr><td><code>/lock</code></td><td>Kunci skrin semua PC</td></tr>
+        <tr><td><code>/unlock</code></td><td>Buka kunci skrin</td></tr>
+        <tr><td><code>/full_on</code></td><td>Matikan semua sekatan (semua PC)</td></tr>
+        <tr><td><code>/full_on PC05</code></td><td>Matikan sekatan PC05 sahaja</td></tr>
+        <tr><td><code>/full_off</code></td><td>Hidupkan semula sekatan</td></tr>
+        <tr><td><code>/pending</code></td><td>Papar semula permohonan install yang menunggu</td></tr>
+        <tr><td><code>/web</code></td><td>Link dashboard (WiFi sekolah &amp; luar sekolah)</td></tr>
+      </table>
+      <h2>Alert automatik</h2>
+      <ul class="small">
+        <li>🔐 Permohonan install (dengan butang Proceed/Tolak)</li>
+        <li>🚫 Program/game disekat dibuka</li>
+        <li>🔓/🔒 Full Access dihidupkan/dimatikan</li>
+        <li>⚠️ Pemasangan gagal</li>
+        <li>⚠️ Cubaan log masuk dashboard gagal (3 kali atau lebih)</li>
+        <li>🌐 Link luar sekolah terkini (dipin)</li>
+        <li>✅ Server dihidupkan</li>
+      </ul>
+    </div>
+    <div>
+      <div class="mock-label">Gambaran: chat dengan bot</div>
+      <div class="tg">
+        <div class="head"><span class="av">PC</span> Makmal Cikgu Bot</div>
+        <div class="pin">📌 <b>Pinned:</b> 🌐 Link dashboard (luar sekolah) https://…trycloudflare.com</div>
+        <div class="msg me">/status</div>
+        <div class="msg">🖥 Online: <b>24/25</b><br>Full Access global: <b>MATI</b><br>Permohonan install menunggu: <b>1</b></div>
+        <div class="msg me">/link https://forms.gle/KuizSains5A</div>
+        <div class="msg">🔗 Link dibuka di 24 PC.</div>
+        <div class="msg me">/lock</div>
+        <div class="msg">🔒 Dikunci: 25 PC</div>
+        <div class="msg me">/full_on PC05</div>
+        <div class="msg">🔓 Full Access DIHIDUPKAN: PC05</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 7. APP ANDROID ================= -->
+<section class="chapter">
+  <h1 data-toc="7. App Android"><span class="num">7</span>App Android</h1>
+  <div class="two">
+    <div>
+      <p>App <b>PC Monitor</b> membuka dashboard yang sama di phone. Semua fungsi dalam Bab 5 boleh digunakan dari app.</p>
+      <h2>Ciri app</h2>
+      <ul>
+        <li><b>Sambung dengan QR:</b> imbas sekali sahaja.</li>
+        <li><b>Cari jalan sendiri:</b> app mencuba WiFi sekolah dahulu, kemudian link luar sekolah. Jika link luar sudah bertukar, app membaca link terkini daripada mesej yang dipin di Telegram.</li>
+        <li><b>Kongsi link:</b> dari WhatsApp, Chrome atau YouTube, tekan <b>Share</b> dan pilih <b>PC Monitor</b> untuk terus menghantar ke PC pelajar.</li>
+        <li><b>Butang Back:</b> menu <i>Muat semula</i>, <i>Tukar sambungan (imbas QR)</i> dan <i>Keluar</i>.</li>
+        <li>Kekal log masuk selama 30 hari.</li>
+      </ul>
+      <h2>Jika "Tidak dapat sambung"</h2>
+      <ul>
+        <li>Pastikan PC guru <b>hidup</b>.</li>
+        <li>Di sekolah: phone mesti menggunakan <b>WiFi sekolah</b>.</li>
+        <li>Di rumah: hidupkan <b>Akses dari luar sekolah</b> dan sambung <b>Telegram</b>.</li>
+        <li>Tekan <b>🔄 Cuba lagi</b>, atau <b>📷 Imbas QR semula</b> jika alamat PC guru telah bertukar.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="mock-label" style="text-align:center">Gambaran: skrin pertama app</div>
+      <div class="phone-mock"><div class="scr">
+        <img src="../../server/static/icon.svg" alt="">
+        <div class="t">PC Monitor Master</div>
+        <div class="d">Di PC guru, buka dashboard &gt; Tetapan &gt; App phone, kemudian imbas kod QR.</div>
+        <div class="b">📷&nbsp; Imbas QR</div>
+        <div class="b2">Taip alamat PC guru</div>
+      </div></div>
+      <p class="small muted" style="text-align:center;margin-top:3mm">Selepas disambung, app terus memaparkan dashboard (Rajah 5.1).</p>
+    </div>
+  </div>
+  <div class="note"><b>🔔 Notifikasi</b>Notifikasi segera (alert, permohonan install) dihantar melalui <b>Telegram</b>. Pastikan notifikasi Telegram dihidupkan di phone.</div>
+</section>
+
+<!-- ================= 8. KESELAMATAN ================= -->
+<section class="chapter">
+  <h1 data-toc="8. Keselamatan dan privasi"><span class="num">8</span>Keselamatan &amp; privasi</h1>
+  <h2>Perlindungan sistem</h2>
+  <ul>
+    <li>Dashboard dilindungi <b>password</b> (disimpan dalam bentuk hash, bukan teks biasa).</li>
+    <li>Selepas <b>5 cubaan password salah</b>, log masuk disekat 10 minit dan alert dihantar ke Telegram.</li>
+    <li>Akses luar sekolah menggunakan <b>https</b> (disulitkan).</li>
+    <li>PC pelajar hanya boleh didaftarkan dengan <b>kod pemasangan</b> 6 digit.</li>
+    <li>Token rahsia agent hanya boleh dibaca oleh SYSTEM dan Administrator.</li>
+    <li>Bot Telegram hanya menerima arahan daripada akaun cikgu yang disambung.</li>
+    <li>Installer yang diluluskan disemak dengan <b>SHA-256</b> supaya pelajar tidak boleh menukar fail selepas meminta kebenaran.</li>
+    <li>Semua data (log, gambar skrin) disimpan <b>dalam PC guru sahaja</b>, tidak dihantar ke mana-mana pelayan luar.</li>
+  </ul>
+  <h2>Amalan yang disyorkan</h2>
+  <table>
+    <tr><th style="width:36%">Amalan</th><th>Sebab</th></tr>
+    <tr><td>Maklumkan kepada pelajar &amp; ibu bapa</td><td>Nyatakan secara bertulis dalam peraturan makmal bahawa komputer makmal <b>dipantau</b> (skrin, aplikasi dan laman yang dibuka), dan dapatkan tandatangan pelajar. Ini adil dan melindungi pihak sekolah.</td></tr>
+    <tr><td>Password kuat</td><td>Sekurang-kurangnya 10 aksara, terutamanya jika akses luar sekolah dihidupkan.</td></tr>
+    <tr><td>Rahsiakan password Administrator</td><td>Akaun admin tidak disekat oleh agent.</td></tr>
+    <tr><td>Tukar kod pemasangan</td><td>Selepas semua PC dipasang, tekan <b>🔄 Tukar kod</b>.</td></tr>
+    <tr><td>Matikan Full Access selepas guna</td><td>Elak makmal terbuka tanpa sekatan.</td></tr>
+    <tr><td>Luluskan installer yang dikenali sahaja</td><td>Program yang diluluskan berjalan dengan kuasa penuh.</td></tr>
+  </table>
+</section>
+
+<!-- ================= 9. MASALAH ================= -->
+<section class="chapter">
+  <h1 data-toc="9. Soalan lazim dan penyelesaian masalah"><span class="num">9</span>Soalan lazim &amp; penyelesaian masalah</h1>
+  <table>
+    <tr><th style="width:36%">Masalah</th><th>Penyelesaian</th></tr>
+    <tr><td>Dashboard tidak boleh dibuka di PC guru</td><td>Tunggu 1 minit selepas PC guru dihidupkan. Jika masih tidak boleh, restart PC guru.</td></tr>
+    <tr><td>Setup pelajar tidak jumpa PC guru</td><td>Taip IP PC guru secara manual (ada di kad <b>Pasang di PC pelajar</b>, contoh <code>192.168.1.10</code>). Pastikan kedua-dua PC dalam rangkaian yang sama.</td></tr>
+    <tr><td>"Kod pemasangan salah"</td><td>Semak kod di <b>Tetapan</b>. Selepas 10 cubaan salah, tunggu 10 minit.</td></tr>
+    <tr><td>PC tidak muncul di dashboard</td><td>Restart PC pelajar. Semak fail log <code>C:\ProgramData\PCMonitorMaster\logs\service.log</code>.</td></tr>
+    <tr><td>PC online tetapi tiada gambar skrin</td><td>Tiada pelajar log masuk, atau tunggu 10 saat.</td></tr>
+    <tr><td>Tanda ⚠️ pada kad PC</td><td>Perlindungan tidak berjalan. Restart PC itu.</td></tr>
+    <tr><td>Laman yang disekat masih boleh dibuka</td><td>Tutup <b>semua</b> tetingkap Chrome dan buka semula. Semak <code>chrome://policy</code>. Pastikan Full Access tidak aktif.</td></tr>
+    <tr><td>Pelajar masih boleh install</td><td>Pastikan akaun pelajar ialah <b>Standard User</b> dan pilihan <i>Sekat install</i> ditanda.</td></tr>
+    <tr><td>Telegram tiada alert</td><td>Semak kad Telegram menunjukkan ✅ Disambung. Tekan <b>Hantar ujian</b>. PC guru perlu internet.</td></tr>
+    <tr><td>App phone "Tidak dapat sambung"</td><td>Lihat Bab 7. Di sekolah gunakan WiFi sekolah; di rumah hidupkan akses luar &amp; Telegram.</td></tr>
+    <tr><td>Link luar sekolah tidak muncul</td><td>PC guru perlu internet. Matikan dan hidupkan semula suis akses luar.</td></tr>
+    <tr><td>Proceed ditekan tetapi tiada apa berlaku</td><td>PC pelajar mungkin offline, atau fail installer telah dipadam/ditukar. Lihat tab Aktiviti.</td></tr>
+    <tr><td>Lupa password dashboard</td><td>Lihat Bab 5.11.</td></tr>
+    <tr><td>Buang agent dari PC pelajar</td><td>Log masuk sebagai Administrator, kemudian <b>Settings → Apps → PC Monitor Master (PC Pelajar) → Uninstall</b>. Semua sekatan dibuang.</td></tr>
+    <tr><td>Buang server dari PC guru</td><td><b>Settings → Apps → PC Monitor Master (PC Guru) → Uninstall</b>.</td></tr>
+  </table>
+  <h2>Lokasi fail penting</h2>
+  <table>
+    <tr><th style="width:36%">Fail</th><th>Lokasi</th></tr>
+    <tr><td>Log server (PC guru)</td><td><code>C:\ProgramData\PCMonitorMasterServer\logs\server.log</code></td></tr>
+    <tr><td>Tetapan server (PC guru)</td><td><code>C:\ProgramData\PCMonitorMasterServer\config.json</code></td></tr>
+    <tr><td>Log agent (PC pelajar)</td><td><code>C:\ProgramData\PCMonitorMaster\logs\service.log</code></td></tr>
+  </table>
+</section>
+
+<!-- ================= 10. RUJUKAN PANTAS ================= -->
+<section class="chapter">
+  <h1 data-toc="10. Rujukan pantas"><span class="num">10</span>Rujukan pantas</h1>
+  <p class="muted">Cetak halaman ini dan tampal berhampiran PC guru.</p>
+  <div class="qref">
+    <div class="card"><h3>🖥 Pantau</h3><ul><li>Tab <b>Makmal</b>: semua skrin</li><li>Tekan PC: skrin besar (1 saat)</li><li><b>☑️ Pilih PC</b>: pilih kumpulan</li></ul></div>
+    <div class="card"><h3>🔗 Hantar link</h3><ul><li>Tab <b>Link</b>: paste, kemudian <b>Hantar</b></li><li>Phone: <b>Share</b> ke PC Monitor</li><li>Telegram: <code>/link URL</code></li></ul></div>
+    <div class="card"><h3>🔒 Kunci &amp; mesej</h3><ul><li><b>🔒 Kunci Skrin</b> / <b>🔓 Buka Kunci</b></li><li><b>💬 Mesej</b></li><li>Telegram: <code>/lock</code> <code>/unlock</code></li></ul></div>
+    <div class="card"><h3>🔓 Full Access</h3><ul><li>Suis di atas: semua PC</li><li>Dalam butiran PC: satu PC</li><li>Telegram: <code>/full_on</code> <code>/full_off</code></li></ul></div>
+    <div class="card"><h3>🔐 Install</h3><ul><li>Telegram: <b>✅ Proceed</b> / <b>❌ Tolak</b></li><li>Tab <b>Install</b> di dashboard</li><li>Telegram: <code>/pending</code></li></ul></div>
+    <div class="card"><h3>🌐 Sekatan</h3><ul><li><b>Tetapan</b>: senarai laman / program</li><li><b>💾 Simpan</b>: terus berkuat kuasa</li><li>Pengecualian: <i>Laman sentiasa dibenarkan</i></li></ul></div>
+    <div class="card"><h3>➕ Tambah PC pelajar</h3><ul><li>Di PC pelajar (admin): <code>IP-guru:8000/pasang</code></li><li>Masukkan nama PC &amp; kod 6 digit</li><li>Akaun pelajar: <b>Standard User</b></li></ul></div>
+    <div class="card"><h3>📱 Phone</h3><ul><li>App <b>PC Monitor</b>: imbas QR di Tetapan</li><li>Luar sekolah: hidupkan di Tetapan</li><li>Telegram: <code>/web</code> untuk link</li></ul></div>
+  </div>
+  <table style="margin-top:6mm">
+    <tr><th>Maklumat makmal saya</th><th style="width:55%"></th></tr>
+    <tr><td>Alamat dashboard (WiFi sekolah)</td><td>http:// ____________________ :8000</td></tr>
+    <tr><td>Nama bot Telegram</td><td>@ ______________________________</td></tr>
+    <tr><td>Bilangan PC pelajar</td><td>______________________________</td></tr>
+    <tr><td>Tarikh pemasangan</td><td>______________________________</td></tr>
+  </table>
+</section>
+
+</body>
+</html>
