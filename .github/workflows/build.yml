@@ -106,11 +106,11 @@ jobs:
           $p = Start-Process dist/PCMonitorMasterServer/PCMonitorMasterServer.exe -PassThru
           $ok = $false
           for ($i = 0; $i -lt 40; $i++) {
-            try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://localhost:8000/healthz; $ok = $true; break }
+            try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:8000/healthz; $ok = $true; break }
             catch { Start-Sleep 1 }
           }
-          $setup = Invoke-RestMethod http://localhost:8000/api/setup_status
-          $page = Invoke-WebRequest -UseBasicParsing http://localhost:8000/
+          $setup = Invoke-RestMethod -TimeoutSec 15 http://127.0.0.1:8000/api/setup_status
+          $page = Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 http://127.0.0.1:8000/
           Stop-Process $p -Force
           Get-Content "$env:PCMM_DATA\logs\*.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
           if (-not $ok -or -not $setup.needs_setup -or $page.Content -notmatch "PC Monitor Master") {

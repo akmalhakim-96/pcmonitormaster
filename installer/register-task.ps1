@@ -11,6 +11,6 @@ Register-ScheduledTask -TaskName $task -Action $a -Trigger $t -Principal $p -Set
 Start-ScheduledTask -TaskName $task
 # Tunggu server sedia sebelum dashboard dibuka
 for ($i = 0; $i -lt 30; $i++) {
-    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://localhost:8000/healthz" | Out-Null; break }
+    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:8000/healthz" | Out-Null; break }
     catch { Start-Sleep -Milliseconds 700 }
 }
