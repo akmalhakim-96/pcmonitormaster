@@ -87,11 +87,16 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $ver = "1.0.${{ github.run_number }}"
-          & $iscc /Qp "/DAppVersion=$ver" installer/pelajar.iss
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          function Build($iss) {
+            $out = & $iscc /Qp "/DAppVersion=$ver" $iss 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              $out | Select-Object -Last 15 | ForEach-Object { Write-Output "::error title=iscc $iss::$_" }
+              exit 1
+            }
+          }
+          Build installer/pelajar.iss
           Copy-Item dist-installer/PCMM-Pelajar-Setup.exe build-extra/downloads/
-          & $iscc /Qp "/DAppVersion=$ver" installer/guru.iss
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Build installer/guru.iss
           Copy-Item build-extra/downloads/PCMonitorMaster.apk dist-installer/
           Get-ChildItem dist-installer
       - name: Ujian asas server.exe
@@ -108,13 +113,21 @@ jobs:
           $page = Invoke-WebRequest -UseBasicParsing http://localhost:8000/
           Stop-Process $p -Force
           Get-Content "$env:PCMM_DATA\logs\*.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
-          if (-not $ok -or -not $setup.needs_setup -or $page.Content -notmatch "PC Monitor Master") { throw "server.exe gagal dimulakan" }
+          if (-not $ok -or -not $setup.needs_setup -or $page.Content -notmatch "PC Monitor Master") {
+            Get-Content "$env:PCMM_DATA\logs\*.log" -ErrorAction SilentlyContinue | Select-Object -Last 15 | ForEach-Object { Write-Output "::error title=server.exe::$_" }
+            throw "server.exe gagal dimulakan"
+          }
           Write-Host "server.exe OK"
       - name: Ujian asas pcmm_agent.exe
         shell: pwsh
         run: |
           $p = Start-Process dist/pcmm_agent.exe -ArgumentList "--help" -PassThru -Wait
           Write-Host "exit code $($p.ExitCode)"
+      - name: Laporan langkah gagal
+        if: failure()
+        shell: pwsh
+        run: |
+          Write-Output "::error title=diagnosis::dist=$(Test-Path dist/PCMonitorMasterServer/PCMonitorMasterServer.exe) agent=$(Test-Path dist/pcmm_agent.exe) cloudflared=$(Test-Path build-extra/cloudflared.exe) apk=$(Test-Path build-extra/downloads/PCMonitorMaster.apk) pelajar=$(Test-Path dist-installer/PCMM-Pelajar-Setup.exe) guru=$(Test-Path dist-installer/PCMM-Guru-Setup.exe) pdf=$(Test-Path docs/manual/Manual-PC-Monitor-Master.pdf)"
       - uses: actions/upload-artifact@v4
         with:
           name: pemasang
