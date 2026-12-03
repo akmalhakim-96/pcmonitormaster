@@ -82,6 +82,7 @@
           <button class="btn" data-action="lock">🔒 Kunci Skrin</button>
           <button class="btn" data-action="unlock">🔓 Buka Kunci</button>
           <button class="btn" data-action="message">💬 Mesej</button>
+          <button class="btn" data-action="power">⏻ Kuasa</button>
         </div>
         <div id="grid" class="grid"></div>
         <p id="emptyLab" class="empty hidden">Belum ada PC pelajar bersambung. Pasang agent di PC pelajar (lihat panduan).</p>
@@ -181,9 +182,46 @@
   <dialog id="pcDialog" class="pc-dialog">
     <div class="dlg-head">
       <h2 id="dlgTitle">PC</h2>
+      <span id="liveBadge" class="live-badge">● LIVE <b id="fps">0</b> fps</span>
+      <div class="spacer"></div>
+      <select id="quality" title="Kualiti skrin live" aria-label="Kualiti skrin live">
+        <option value="low">Kualiti rendah</option>
+        <option value="med">Kualiti sederhana</option>
+        <option value="high">Kualiti tinggi</option>
+      </select>
+      <button class="btn" id="controlBtn">🖱 Kawal PC</button>
+      <button class="icon-btn" id="fullscreenBtn" title="Skrin penuh" aria-label="Skrin penuh">⛶</button>
       <button class="icon-btn" id="dlgClose" aria-label="Tutup">✕</button>
     </div>
-    <div class="screen-wrap"><img id="dlgScreen" alt="Skrin live"><span id="dlgNoScreen" class="muted">Menunggu skrin…</span></div>
+    <div class="screen-wrap" id="screenWrap">
+      <canvas id="dlgCanvas" tabindex="0"></canvas>
+      <span id="dlgNoScreen" class="muted">Menunggu skrin…</span>
+      <span id="ctrlHint" class="ctrl-hint hidden">🖱 Anda sedang mengawal PC ini</span>
+    </div>
+    <div id="ctrlBar" class="ctrl-bar hidden">
+      <form id="typeForm" class="row">
+        <input id="typeText" placeholder="Taip teks di sini, kemudian tekan Hantar" autocomplete="off">
+        <button class="btn primary" type="submit">Hantar teks</button>
+      </form>
+      <div class="keys">
+        <button type="button" data-keys="enter">Enter</button>
+        <button type="button" data-keys="backspace">⌫ Padam</button>
+        <button type="button" data-keys="esc">Esc</button>
+        <button type="button" data-keys="tab">Tab</button>
+        <button type="button" data-keys="win">⊞ Win</button>
+        <button type="button" data-keys="alt,tab">Alt+Tab</button>
+        <button type="button" data-keys="alt,f4">Alt+F4</button>
+        <button type="button" data-keys="ctrl,c">Ctrl+C</button>
+        <button type="button" data-keys="ctrl,v">Ctrl+V</button>
+        <button type="button" data-keys="ctrl,z">Ctrl+Z</button>
+        <button type="button" data-keys="ctrl,a">Ctrl+A</button>
+        <button type="button" data-keys="ctrl,s">Ctrl+S</button>
+        <button type="button" data-scroll="-1">▲ Scroll</button>
+        <button type="button" data-scroll="1">▼ Scroll</button>
+        <button type="button" id="rightClickBtn">Klik kanan</button>
+      </div>
+      <p class="muted small">Tetikus &amp; papan kekunci anda kini mengawal PC ini. Di phone: sentuh = klik, sentuh lama = klik kanan, seret = tarik.</p>
+    </div>
     <div id="dlgInfo" class="dlg-info"></div>
     <div class="dlg-actions">
       <label class="switch"><input type="checkbox" id="dlgFull"><span class="slider"></span><span class="switch-label">Full Access PC ini</span></label>
@@ -191,9 +229,26 @@
       <button class="btn" data-pc-action="lock">🔒 Kunci</button>
       <button class="btn" data-pc-action="unlock">🔓 Buka</button>
       <button class="btn" data-pc-action="message">💬 Mesej</button>
+      <span class="spacer"></span>
+      <button class="btn" data-pc-power="logoff">🚪 Log keluar</button>
+      <button class="btn" data-pc-power="restart">🔄 Restart</button>
+      <button class="btn danger" data-pc-power="shutdown">⏻ Tutup PC</button>
     </div>
     <h3 class="section-title">Aktiviti terkini</h3>
     <div id="dlgEvents" class="list compact"></div>
+  </dialog>
+
+  <!-- ===== Kuasa (beberapa PC) ===== -->
+  <dialog id="powerDialog" class="small-dialog">
+    <h3>⏻ Kuasa PC</h3>
+    <p id="powerTarget" class="muted"></p>
+    <div class="power-grid">
+      <button class="btn" data-power="logoff">🚪 Log keluar pelajar</button>
+      <button class="btn" data-power="restart">🔄 Restart</button>
+      <button class="btn danger" data-power="shutdown">⏻ Tutup PC</button>
+    </div>
+    <p class="muted small">PC akan memaparkan amaran 15 saat sebelum ditutup / restart.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="powerCancel">Batal</button></div>
   </dialog>
 
   <div id="toast" class="toast hidden"></div>

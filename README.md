@@ -10,7 +10,9 @@ Ia sudah mengandungi server, setup PC pelajar, app Android dan akses luar sekola
 Seterusnya ikut **[📖 Buku Manual (PDF)](docs/manual/Manual-PC-Monitor-Master.pdf)** atau [docs/PANDUAN.md](docs/PANDUAN.md).
 
 ## Fungsi
-- 🖥 **Pantau live**: skrin & aplikasi yang dibuka di semua PC pelajar
+- 🖥 **Pantau live**: skrin seperti video (hingga 15 fps) & aplikasi yang dibuka di semua PC pelajar
+- 🖱 **Kawal PC dari jauh**: tetikus, papan kekunci, sentuhan dari phone
+- ⏻ **Kuasa**: tutup aplikasi, log keluar, restart atau tutup satu / semua PC
 - 🌐 **Sekat laman web** (Chrome & Edge) + SafeSearch dipaksa
 - 🎮 **Sekat game/program**: ditutup serta-merta
 - 🔐 **Kawal pemasangan**: alert Telegram dengan butang **✅ Proceed / ❌ Tolak**

@@ -158,7 +158,7 @@ def test_uac_blocked_asks_ui_to_pick_installer(client):
         recv_until(ui, "pick_installer")
 
 
-def test_dashboard_ws_and_live_screens(client):
+def test_dashboard_ws_and_live_stream(client):
     login(client)
     with agent(client, "PC08", "ui") as ui:
         ui.receive_json()
@@ -167,13 +167,84 @@ def test_dashboard_ws_and_live_screens(client):
             if live["mode"] == "off":  # dihantar semasa agent bersambung sebelum dashboard dibuka
                 live = recv_until(ui, "live")
             assert live["mode"] == "thumb"
-            dash.send_json({"type": "focus", "pc": "PC08"})
+            dash.send_json({"type": "focus", "pc": "PC08", "quality": "high"})
             live = recv_until(ui, "live")
-            assert live["mode"] == "hi" and live["interval"] == 1
-            ui.send_json({"type": "screenshot", "data": "QUJD", "hi": True})
-            shot = recv_until(dash, "screenshot")
-            assert shot["pc"] == "PC08" and shot["hi"] is True
+            assert live == {"type": "live", "mode": "stream", "quality": "high"}
+            # bingkai binari diteruskan ke dashboard yang sedang melihat
+            ui.send_bytes(b"\x01JPEGDATA")
+            frame = dash.receive_bytes()
+            assert frame == bytes([1, 4]) + b"PC08" + b"JPEGDATA"
+            # dashboard sahkan terima -> agent diminta bingkai seterusnya
+            dash.send_json({"type": "ack", "pc": "PC08"})
+            assert recv_until(ui, "next")["type"] == "next"
         assert recv_until(ui, "live")["mode"] == "off"
+
+
+def test_thumbnail_screenshot_still_broadcast(client):
+    login(client)
+    with agent(client, "PC11", "ui") as ui:
+        ui.receive_json()
+        with client.websocket_connect("/ws/dashboard") as dash:
+            ui.send_json({"type": "screenshot", "data": "QUJD", "hi": False})
+            shot = recv_until(dash, "screenshot")
+            assert shot["pc"] == "PC11" and shot["data"] == "QUJD"
+
+
+def test_remote_control_requires_control_mode(client):
+    login(client)
+    with agent(client, "PC12", "ui") as ui:
+        ui.receive_json()
+        with client.websocket_connect("/ws/dashboard") as dash:
+            dash.send_json({"type": "focus", "pc": "PC12"})
+            # tanpa mod kawalan: input diabaikan
+            dash.send_json({"type": "input", "pc": "PC12", "ev": {"t": "move", "x": 0.5, "y": 0.5}})
+            dash.send_json({"type": "control", "pc": "PC12", "on": True})
+            assert recv_until(dash, "control_state")["on"] is True
+            ctl = recv_until(ui, "control")
+            assert ctl["on"] is True
+            dash.send_json({"type": "input", "pc": "PC12", "ev": {"t": "down", "b": 2, "x": 9, "y": -1}})
+            msg = recv_until(ui, "input")
+            assert msg == {"type": "input", "t": "down", "b": 2, "x": 1.0, "y": 0.0}
+            dash.send_json({"type": "input", "pc": "PC12", "ev": {"t": "rm -rf", "x": 1}})
+            dash.send_json({"type": "input", "pc": "PC12", "ev": {"t": "text", "s": "Hai"}})
+            assert recv_until(ui, "input")["s"] == "Hai"
+            assert client.get("/api/state").json()["pcs"][0]["controlled"] is True
+        # dashboard ditutup -> kawalan tamat & pelajar dimaklumkan
+        assert recv_until(ui, "control")["on"] is False
+        kinds = [e["kind"] for e in client.get("/api/events?pc=PC12").json()]
+        assert "control_on" in kinds and "control_off" in kinds
+
+
+def test_control_needs_focus_on_same_pc(client):
+    login(client)
+    with agent(client, "PC13", "ui") as ui:
+        ui.receive_json()
+        with client.websocket_connect("/ws/dashboard") as dash:
+            dash.send_json({"type": "control", "pc": "PC13", "on": True})
+            assert recv_until(dash, "control_state")["on"] is False
+
+
+def test_power_and_kill(client):
+    login(client)
+    with agent(client, "PC14", "service") as svc:
+        svc.receive_json()
+        r = client.post("/api/power", json={"targets": ["PC14"], "action": "restart"})
+        assert r.json()["pcs"] == ["PC14"]
+        assert recv_until(svc, "power")["action"] == "restart"
+        assert client.post("/api/power", json={"targets": "*", "action": "format_c"}).status_code == 400
+        assert client.post("/api/pc/PC14/kill", json={"process": "chrome.exe"}).status_code == 200
+        assert recv_until(svc, "kill")["name"] == "chrome.exe"
+        assert client.post("/api/pc/PC14/kill", json={"process": "lsass.exe"}).status_code == 400
+    assert client.post("/api/pc/PC99/kill", json={"process": "x.exe"}).status_code == 409
+
+
+def test_sanitize_input():
+    from server.app import sanitize_input
+    assert sanitize_input({"t": "wheel", "dy": 99999, "x": 0.2, "y": 0.3}) == {"t": "wheel", "x": 0.2, "y": 0.3, "dy": 2400}
+    assert sanitize_input({"t": "key", "code": "KeyA", "down": 1}) == {"t": "key", "code": "KeyA", "down": True}
+    assert sanitize_input({"t": "keys", "seq": ["alt", "tab", "x", "y", "z"]})["seq"] == ["alt", "tab", "x", "y"]
+    assert sanitize_input({"t": "key"}) is None
+    assert sanitize_input("hello") is None
 
 
 def test_settings_update_pushes_policy(client):
@@ -195,3 +266,26 @@ def test_lock_and_message(client):
         assert msg["on"] is True and msg["message"] == "Dengar!"
         client.post("/api/message", json={"targets": "*", "text": "Hai"})
         assert recv_until(ui, "message")["text"] == "Hai"
+
+
+def test_telegram_power_needs_confirmation(client):
+    hub = client.app.state.hub
+    sent = []
+
+    class FakeBot:
+        chat_id = "1"
+
+        async def send(self, text, buttons=None):
+            sent.append((text, buttons))
+
+    hub.telegram = FakeBot()
+    with agent(client, "PC15", "service") as svc:
+        svc.receive_json()
+        handlers = client.app.state.tg_handlers
+        reply = client.portal.call(handlers["command"], "/tutup", "Cikgu")
+        assert reply == "" and "SEMUA PC" in sent[-1][0]
+        assert sent[-1][1][0][0][1] == "power:shutdown"
+        text = client.portal.call(handlers["callback"], "power:shutdown", "Cikgu")
+        assert "1 PC" in text
+        assert recv_until(svc, "power")["action"] == "shutdown"
+    hub.telegram = None

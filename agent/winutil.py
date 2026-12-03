@@ -97,6 +97,10 @@ def session_user(session: int) -> str | None:
         return None
 
 
+def logoff_session(session: int) -> None:
+    win32ts.WTSLogoffSession(win32ts.WTS_CURRENT_SERVER_HANDLE, session, False)
+
+
 def user_token(session: int):
     return win32ts.WTSQueryUserToken(session)
 

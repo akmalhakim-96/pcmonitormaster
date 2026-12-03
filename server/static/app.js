@@ -39,6 +39,12 @@ const EVENT_LABELS = {
   message: ["💬", "Mesej dihantar"],
   settings_changed: ["⚙️", "Tetapan dikemas kini"],
   agent_log: ["ℹ️", "Agent"],
+  control_on: ["🖱", "Cikgu mula mengawal PC"],
+  control_off: ["🖱", "Kawalan jauh tamat"],
+  power: ["⏻", "Kuasa"],
+  app_killed: ["❌", "Aplikasi ditutup"],
+  action_result: ["ℹ️", "Keputusan arahan"],
+  registered: ["➕", "PC didaftarkan"],
 };
 const ALERT_KINDS = new Set(["blocked_app", "install_request", "uac_blocked", "install_failed"]);
 
@@ -84,6 +90,9 @@ function eventText(ev) {
     case "lock": case "unlock": return `${d.count} PC`;
     case "message": return `"${d.text}" → ${d.count} PC`;
     case "agent_log": return d.msg;
+    case "power": return `${d.action} → ${d.targets}`;
+    case "app_killed": return d.name;
+    case "action_result": return `${d.ok ? "✅" : "⚠️"} ${d.msg || d.action}`;
     default: return "";
   }
 }
@@ -140,12 +149,13 @@ async function start() {
 function connectWs() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws/dashboard`);
+  ws.binaryType = "arraybuffer";
   S.ws = ws;
   ws.onopen = () => {
     setConn(true);
-    if (S.focusPc) ws.send(JSON.stringify({ type: "focus", pc: S.focusPc }));
+    if (S.focusPc) { sendFocus(); setControl(false); }
   };
-  ws.onmessage = (e) => onMessage(JSON.parse(e.data));
+  ws.onmessage = (e) => (typeof e.data === "string" ? onMessage(JSON.parse(e.data)) : onFrame(e.data));
   ws.onclose = (e) => {
     setConn(false);
     if (e.code === 4401) { showLogin(); return; }
@@ -173,14 +183,18 @@ function onMessage(m) {
       S.pcs.delete(m.name);
       renderGrid();
       break;
-    case "screenshot":
-      if (m.hi) {
-        if (S.focusPc === m.pc) showDialogScreen(m.data);
-      } else {
-        S.thumbs[m.pc] = m.data;
-        const img = document.querySelector(`.pc[data-name="${CSS.escape(m.pc)}"] .thumb img`);
-        if (img) img.src = "data:image/jpeg;base64," + m.data; else renderPc(S.pcs.get(m.pc));
-        if (S.focusPc === m.pc && !$("#dlgScreen").dataset.hi) showDialogScreen(m.data);
+    case "screenshot": {
+      S.thumbs[m.pc] = m.data;
+      const img = document.querySelector(`.pc[data-name="${CSS.escape(m.pc)}"] .thumb img`);
+      if (img) img.src = "data:image/jpeg;base64," + m.data; else renderPc(S.pcs.get(m.pc));
+      if (S.focusPc === m.pc && !LIVE.gotLive) drawThumb(m.data);
+      break;
+    }
+    case "control_state":
+      if (m.pc === S.focusPc) {
+        setControl(m.on);
+        if (!m.on && LIVE.requested) toast("Tidak dapat mengawal PC ini (agent UI tidak bersambung)");
+        LIVE.requested = false;
       }
       break;
     case "event":
@@ -254,6 +268,7 @@ function pcHtml(p) {
   const tags = [];
   if (p.full_access) tags.push(`<span class="tag full">FULL</span>`);
   if (p.locked) tags.push(`<span class="tag">🔒</span>`);
+  if (p.controlled) tags.push(`<span class="tag full" title="Sedang dikawal">🖱</span>`);
   if (p.online && !p.service_online) tags.push(`<span class="tag" title="Servis perlindungan tidak berjalan">⚠️</span>`);
   return `
     <div class="thumb">${thumb && p.ui_online
@@ -620,6 +635,8 @@ async function doAction(action, tg, label) {
       const r = await api("/api/lock", { targets: tg, on: action === "lock", message });
       toast(`${action === "lock" ? "🔒 Dikunci" : "🔓 Dibuka"}: ${r.pcs.length} PC`);
     } catch (err) { toast(err.message); }
+  } else if (action === "power") {
+    openPowerDialog(tg, label);
   } else if (action === "message") {
     const text = prompt(`Mesej untuk ${label}:`);
     if (!text) return;
@@ -650,42 +667,106 @@ $("#pasteBtn").addEventListener("click", async () => {
   catch { toast("Tidak dapat baca clipboard. Tekan lama pada kotak dan pilih Paste."); }
 });
 
-// ================= Dialog PC =================
+// ================= Dialog PC (skrin live & kawalan jauh) =================
 const dlg = $("#pcDialog");
+const canvas = $("#dlgCanvas");
+const ctx2d = canvas.getContext("2d");
+const LIVE = { frames: 0, fpsTimer: null, lastFrame: 0, gotLive: false, control: false, nextRight: false };
+
+function getQuality() {
+  try { return localStorage.getItem("pcmm_quality") || "med"; } catch { return "med"; }
+}
+$("#quality").value = getQuality();
+$("#quality").addEventListener("change", (e) => {
+  try { localStorage.setItem("pcmm_quality", e.target.value); } catch {}
+  sendFocus();
+});
+
+function wsSend(msg) {
+  if (S.ws?.readyState === 1) S.ws.send(JSON.stringify(msg));
+}
+function sendFocus() {
+  wsSend({ type: "focus", pc: S.focusPc, quality: getQuality() });
+}
+
+function drawSource(src) {
+  const w = src.width, h = src.height;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  ctx2d.drawImage(src, 0, 0);
+  $("#dlgNoScreen").classList.add("hidden");
+  canvas.classList.remove("hidden");
+}
+
+function drawThumb(b64) {
+  const img = new Image();
+  img.onload = () => { if (!LIVE.gotLive) drawSource(img); };
+  img.src = "data:image/jpeg;base64," + b64;
+}
+
+// Bingkai binari: [1][panjang nama][nama PC][JPEG]
+const decoder = new TextDecoder();
+function onFrame(buf) {
+  const u8 = new Uint8Array(buf);
+  if (u8[0] !== 1) return;
+  const n = u8[1];
+  const pc = decoder.decode(u8.subarray(2, 2 + n));
+  const ack = () => wsSend({ type: "ack", pc });
+  if (pc !== S.focusPc) { ack(); return; }
+  createImageBitmap(new Blob([u8.subarray(2 + n)], { type: "image/jpeg" }))
+    .then((bmp) => { LIVE.gotLive = true; drawSource(bmp); bmp.close?.(); LIVE.frames++; LIVE.lastFrame = Date.now(); })
+    .catch(() => {})
+    .finally(ack);
+}
+
+function startFpsMeter() {
+  clearInterval(LIVE.fpsTimer);
+  LIVE.frames = 0;
+  LIVE.fpsTimer = setInterval(() => {
+    $("#fps").textContent = LIVE.frames;
+    $("#liveBadge").classList.toggle("idle", Date.now() - LIVE.lastFrame > 3000);
+    LIVE.frames = 0;
+  }, 1000);
+}
 
 function openPc(name) {
   S.focusPc = name;
+  LIVE.gotLive = false;
+  LIVE.lastFrame = 0;
+  setControl(false, true);
   $("#dlgTitle").textContent = name;
-  $("#dlgScreen").removeAttribute("src");
-  delete $("#dlgScreen").dataset.hi;
-  if (S.thumbs[name]) showDialogScreen(S.thumbs[name]);
-  else { $("#dlgScreen").classList.add("hidden"); $("#dlgNoScreen").classList.remove("hidden"); }
+  ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+  if (S.thumbs[name]) drawThumb(S.thumbs[name]);
+  else { canvas.classList.add("hidden"); $("#dlgNoScreen").classList.remove("hidden"); }
   renderDialogInfo();
   renderDialogEvents();
   dlg.showModal();
-  S.ws?.readyState === 1 && S.ws.send(JSON.stringify({ type: "focus", pc: name }));
-}
-
-function showDialogScreen(data, hi = true) {
-  const img = $("#dlgScreen");
-  img.src = "data:image/jpeg;base64," + data;
-  if (hi) img.dataset.hi = "1";
-  img.classList.remove("hidden");
-  $("#dlgNoScreen").classList.add("hidden");
+  startFpsMeter();
+  sendFocus();
 }
 
 function renderDialogInfo() {
   const p = S.pcs.get(S.focusPc);
   if (!p) return;
   $("#dlgFull").checked = !!p.pc_full_access;
+  $("#controlBtn").disabled = !p.ui_online;
   $("#dlgInfo").innerHTML = `
     <div><span class="dot ${p.online ? "on" : ""}" style="display:inline-block"></span>
       ${p.online ? "Online" : "Offline"} · Pengguna: <b>${esc(p.user || "-")}</b> · IP ${esc(p.ip || "-")}
       ${p.full_access ? ` · <b style="color:var(--warn)">FULL ACCESS</b>` : ""}
       ${p.online && !p.service_online ? ` · <b style="color:var(--danger)">⚠️ Servis perlindungan tidak berjalan</b>` : ""}</div>
     <div>Sedang dibuka: <b>${esc(p.active_window || "-")}</b></div>
-    ${p.apps?.length ? `<div class="apps">${p.apps.map((a) => `<span>${esc(a)}</span>`).join("")}</div>` : ""}`;
+    ${p.apps?.length ? `<div class="apps" title="Tekan ✕ untuk menutup aplikasi">${p.apps.map((a) =>
+      `<span>${esc(a)}<button class="app-kill" data-kill="${esc(a)}" aria-label="Tutup ${esc(a)}">✕</button></span>`).join("")}</div>` : ""}`;
 }
+
+$("#dlgInfo").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-kill]");
+  if (!b) return;
+  const app = b.dataset.kill;
+  if (!confirm(`Tutup ${app} di ${S.focusPc}? Kerja yang belum disimpan akan hilang.`)) return;
+  try { await api(`/api/pc/${encodeURIComponent(S.focusPc)}/kill`, { process: app }); toast(`❌ ${app} ditutup`); }
+  catch (err) { toast(err.message); }
+});
 
 function renderDialogEvents() {
   const evs = S.events.filter((e) => e.pc === S.focusPc).slice(0, 30);
@@ -696,15 +777,21 @@ function renderDialogEvents() {
 }
 
 function closePc() {
+  setControl(false, true);
+  clearInterval(LIVE.fpsTimer);
   S.focusPc = null;
-  S.ws?.readyState === 1 && S.ws.send(JSON.stringify({ type: "focus", pc: null }));
+  sendFocus();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 $("#dlgClose").addEventListener("click", () => dlg.close());
 dlg.addEventListener("close", closePc);
 dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+dlg.addEventListener("cancel", (e) => { if (LIVE.control) e.preventDefault(); }); // Esc dihantar ke PC semasa kawalan
 
 $$("[data-pc-action]").forEach((b) => b.addEventListener("click", () =>
   doAction(b.dataset.pcAction, [S.focusPc], S.focusPc)));
+$$("[data-pc-power]").forEach((b) => b.addEventListener("click", () =>
+  doPower(b.dataset.pcPower, [S.focusPc], S.focusPc)));
 
 $("#dlgFull").addEventListener("change", async (e) => {
   const on = e.target.checked;
@@ -713,6 +800,179 @@ $("#dlgFull").addEventListener("change", async (e) => {
     toast(`${S.focusPc}: Full Access ${on ? "HIDUP" : "MATI"}`);
   } catch (err) { toast(err.message); e.target.checked = !on; }
 });
+
+$("#fullscreenBtn").addEventListener("click", () => {
+  const wrap = $("#screenWrap");
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else if (!wrap.requestFullscreen) toast("Skrin penuh tidak disokong di peranti ini");
+  else wrap.requestFullscreen()
+    .then(() => screen.orientation?.lock?.("landscape").catch(() => {})) // phone: pusing ke melintang
+    .catch(() => toast("Skrin penuh tidak disokong di peranti ini"));
+});
+
+// ---------- mod kawalan ----------
+function setControl(on, local = false) {
+  LIVE.control = on;
+  LIVE.nextRight = false;
+  $("#rightClickBtn").classList.remove("active");
+  $("#controlBtn").classList.toggle("warn-on", on);
+  $("#controlBtn").textContent = on ? "⏹ Berhenti kawal" : "🖱 Kawal PC";
+  $("#screenWrap").classList.toggle("controlling", on);
+  $("#ctrlBar").classList.toggle("hidden", !on);
+  $("#ctrlHint").classList.toggle("hidden", !on);
+  if (on) canvas.focus();
+  if (!local) return;
+  if (S.focusPc && S.ws?.readyState === 1 && !on) wsSend({ type: "control", pc: S.focusPc, on: false });
+}
+
+$("#controlBtn").addEventListener("click", () => {
+  if (LIVE.control) { setControl(false, true); return; }
+  LIVE.requested = true;
+  wsSend({ type: "control", pc: S.focusPc, on: true });
+});
+
+function sendInput(ev) {
+  if (LIVE.control && S.focusPc) wsSend({ type: "input", pc: S.focusPc, ev });
+}
+
+function pos(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+    y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+  };
+}
+
+let pendingMove = null;
+function queueMove(p) {
+  if (!pendingMove) requestAnimationFrame(() => { sendInput({ t: "move", ...pendingMove }); pendingMove = null; });
+  pendingMove = p;
+}
+
+const touch = { id: null, start: null, timer: null, dragging: false, long: false };
+
+function click(p, b) {
+  sendInput({ t: "move", ...p });
+  sendInput({ t: "down", b, ...p });
+  sendInput({ t: "up", b, ...p });
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (!LIVE.control) return;
+  e.preventDefault();
+  canvas.focus();
+  canvas.setPointerCapture(e.pointerId);
+  const p = pos(e);
+  if (e.pointerType === "mouse") {
+    sendInput({ t: "move", ...p });
+    sendInput({ t: "down", b: e.button === 1 ? 1 : e.button === 2 ? 2 : 0, ...p });
+    return;
+  }
+  // sentuhan: tunggu untuk bezakan ketik / tekan lama / seret
+  touch.id = e.pointerId; touch.start = { cx: e.clientX, cy: e.clientY, p };
+  touch.dragging = false; touch.long = false;
+  clearTimeout(touch.timer);
+  touch.timer = setTimeout(() => { touch.long = true; click(p, 2); }, 550);
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (!LIVE.control) return;
+  const p = pos(e);
+  if (e.pointerType === "mouse") { queueMove(p); return; }
+  if (touch.id !== e.pointerId || touch.long) return;
+  const moved = Math.hypot(e.clientX - touch.start.cx, e.clientY - touch.start.cy) > 10;
+  if (!touch.dragging && moved) {
+    clearTimeout(touch.timer);
+    touch.dragging = true;
+    sendInput({ t: "move", ...touch.start.p });
+    sendInput({ t: "down", b: 0, ...touch.start.p });
+  }
+  if (touch.dragging) queueMove(p);
+});
+
+canvas.addEventListener("pointerup", (e) => {
+  if (!LIVE.control) return;
+  const p = pos(e);
+  if (e.pointerType === "mouse") {
+    sendInput({ t: "up", b: e.button === 1 ? 1 : e.button === 2 ? 2 : 0, ...p });
+    return;
+  }
+  if (touch.id !== e.pointerId) return;
+  clearTimeout(touch.timer);
+  if (touch.dragging) sendInput({ t: "up", b: 0, ...p });
+  else if (!touch.long) {
+    click(p, LIVE.nextRight ? 2 : 0);
+    LIVE.nextRight = false;
+    $("#rightClickBtn").classList.remove("active");
+  }
+  touch.id = null;
+});
+canvas.addEventListener("pointercancel", () => { clearTimeout(touch.timer); touch.id = null; });
+canvas.addEventListener("contextmenu", (e) => { if (LIVE.control) e.preventDefault(); });
+
+let wheelAcc = 0, wheelPos = null;
+canvas.addEventListener("wheel", (e) => {
+  if (!LIVE.control) return;
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
+  wheelAcc += e.deltaY * unit * 1.2;
+  wheelPos = pos(e);
+  if (Math.abs(wheelAcc) >= 60) {
+    sendInput({ t: "wheel", dy: Math.round(wheelAcc), ...wheelPos });
+    wheelAcc = 0;
+  }
+}, { passive: false });
+
+function isTyping(el) {
+  return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
+}
+for (const type of ["keydown", "keyup"]) {
+  document.addEventListener(type, (e) => {
+    if (!LIVE.control || !dlg.open || isTyping(e.target) || !e.code) return;
+    e.preventDefault();
+    sendInput({ t: "key", code: e.code, down: type === "keydown" });
+  });
+}
+
+$("#typeForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const s = $("#typeText").value;
+  if (!s) return;
+  sendInput({ t: "text", s });
+  $("#typeText").value = "";
+});
+$$("[data-keys]").forEach((b) => b.addEventListener("click", () =>
+  sendInput({ t: "keys", seq: b.dataset.keys.split(",") })));
+$$("[data-scroll]").forEach((b) => b.addEventListener("click", () =>
+  sendInput({ t: "wheel", dy: Number(b.dataset.scroll) * 360, x: 0.5, y: 0.5 })));
+$("#rightClickBtn").addEventListener("click", (e) => {
+  LIVE.nextRight = !LIVE.nextRight;
+  e.currentTarget.classList.toggle("active", LIVE.nextRight);
+  if (LIVE.nextRight) toast("Sentuh skrin sekali untuk klik kanan");
+});
+
+// ---------- kuasa ----------
+async function doPower(action, tg, label) {
+  const words = { shutdown: "TUTUP", restart: "RESTART", logoff: "LOG KELUAR pelajar di" };
+  if (!confirm(`${words[action]} ${label}? Kerja pelajar yang belum disimpan akan hilang.`)) return;
+  try {
+    const r = await api("/api/power", { action, targets: tg });
+    toast(`⏻ Arahan dihantar ke ${r.pcs.length} PC`);
+  } catch (err) { toast(err.message); }
+}
+
+const powerDlg = $("#powerDialog");
+function openPowerDialog(tg, label) {
+  powerDlg.dataset.targets = JSON.stringify(tg);
+  powerDlg.dataset.label = label;
+  $("#powerTarget").textContent = `Untuk: ${label}`;
+  powerDlg.showModal();
+}
+$$("#powerDialog [data-power]").forEach((b) => b.addEventListener("click", async () => {
+  powerDlg.close();
+  await doPower(b.dataset.power, JSON.parse(powerDlg.dataset.targets), powerDlg.dataset.label);
+}));
+$("#powerCancel").addEventListener("click", () => powerDlg.close());
 
 // ================= Tab =================
 $$(".tabs button").forEach((b) => b.addEventListener("click", () => {

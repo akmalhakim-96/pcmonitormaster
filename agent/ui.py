@@ -23,12 +23,14 @@ import time
 import tkinter as tk
 import uuid
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from tkinter import filedialog
 from typing import Any
 
 import psutil
 
 from . import rules
+from .keymap import QUALITY
 from .link import Link
 
 log = logging.getLogger("pcmm.ui")
@@ -54,7 +56,14 @@ class UiAgent:
         self.ui_queue: queue.Queue = queue.Queue()
         self.live_mode = "off"
         self.live_interval = 5
+        self.live_quality = "med"
         self.live_wake = None  # asyncio.Event (dicipta dalam loop)
+        self.next_frame = None  # asyncio.Event: server sedia terima bingkai seterusnya
+        # Satu thread untuk tangkap skrin (mss) dan satu untuk input (ikut urutan)
+        self.capture_exec = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
+        self.input_exec = ThreadPoolExecutor(max_workers=1, thread_name_prefix="input")
+        self.controlled = False
+        self.control_win: tk.Toplevel | None = None
         self.loop: asyncio.AbstractEventLoop | None = None
         self.root: tk.Tk | None = None
         self.lock_win: tk.Toplevel | None = None
@@ -68,8 +77,20 @@ class UiAgent:
         kind = msg.get("type")
         if kind == "live":
             self.live_mode = msg.get("mode", "off")
-            self.live_interval = max(1, int(msg.get("interval", 5)))
+            self.live_interval = max(1, int(msg.get("interval", 5) or 5))
+            self.live_quality = msg.get("quality", "med") if msg.get("quality") in QUALITY else "med"
+            self.next_frame.set()
             self.live_wake.set()
+        elif kind == "next":
+            self.next_frame.set()
+        elif kind == "input":
+            if self.controlled:
+                self.input_exec.submit(_safe_input, msg)
+        elif kind == "control":
+            self.controlled = bool(msg.get("on"))
+            if not self.controlled:
+                self.input_exec.submit(_release_input)
+            self.ui_queue.put(msg)
         elif kind == "open_url":
             await asyncio.to_thread(open_in_chrome, str(msg.get("url", "")))
         elif kind in ("lock", "message", "pick_installer"):
@@ -92,6 +113,7 @@ class UiAgent:
                 log.exception("Ralat status")
 
     async def screenshot_loop(self) -> None:
+        loop = asyncio.get_running_loop()
         while True:
             if self.live_mode == "off" or not self.link.connected.is_set():
                 self.live_wake.clear()
@@ -101,12 +123,15 @@ class UiAgent:
                     pass
                 continue
             started = time.monotonic()
-            hi = self.live_mode == "hi"
             try:
-                data = await asyncio.to_thread(capture_screen, 1280 if hi else 400, 60 if hi else 45)
-                await self.link.send({"type": "screenshot", "data": data, "hi": hi})
+                if self.live_mode == "stream":
+                    await self._stream_frame(loop)
+                    continue
+                data = await loop.run_in_executor(self.capture_exec, capture_screen, 400, 45)
+                await self.link.send({"type": "screenshot", "data": data, "hi": False})
             except Exception:  # noqa: BLE001
                 log.exception("Gagal ambil gambar skrin")
+                await asyncio.sleep(1)
             wait = self.live_interval - (time.monotonic() - started)
             self.live_wake.clear()
             try:
@@ -114,8 +139,26 @@ class UiAgent:
             except asyncio.TimeoutError:
                 pass
 
+    async def _stream_frame(self, loop: asyncio.AbstractEventLoop) -> None:
+        """Strim live: hantar satu bingkai, tunggu server minta seterusnya (kawalan aliran)."""
+        width, quality, fps = QUALITY[self.live_quality]
+        started = time.monotonic()
+        jpeg = await loop.run_in_executor(self.capture_exec, grab_jpeg, width, quality)
+        self.next_frame.clear()
+        if not await self.link.send_bytes(b"\x01" + jpeg):
+            await asyncio.sleep(1)
+            return
+        try:  # tunggu dashboard terima bingkai ini (rangkaian perlahan = kurang bingkai)
+            await asyncio.wait_for(self.next_frame.wait(), timeout=3)
+        except asyncio.TimeoutError:
+            pass
+        rest = 1 / fps - (time.monotonic() - started)
+        if rest > 0:
+            await asyncio.sleep(rest)
+
     async def _main(self) -> None:
         self.live_wake = asyncio.Event()
+        self.next_frame = asyncio.Event()
         await asyncio.gather(self.link.run(), self.status_loop(), self.screenshot_loop())
 
     def send_threadsafe(self, msg: dict[str, Any]) -> None:
@@ -142,8 +185,12 @@ class UiAgent:
                     self.show_message(str(msg.get("text", "")))
                 elif kind == "pick_installer":
                     self.pick_installer()
+                elif kind == "control":
+                    self.show_control_banner(bool(msg.get("on")))
         except queue.Empty:
             pass
+        if self.control_win is not None:
+            self.control_win.lift()
         if self.lock_win is not None:
             self.lock_win.lift()
             self.lock_win.attributes("-topmost", True)
@@ -172,6 +219,28 @@ class UiAgent:
             tk.Label(w, text="Skrin dikunci oleh cikgu", font=("Segoe UI", 16), bg=BG, fg="#94a3b8").pack()
             self.lock_win = w
         self.lock_win.msg_label.config(text=message or "Sila pandang ke hadapan")
+
+    # ---------- label "sedang dikawal" ----------
+    def show_control_banner(self, on: bool) -> None:
+        if not on:
+            if self.control_win is not None:
+                self.control_win.destroy()
+                self.control_win = None
+            return
+        if self.control_win is not None:
+            return
+        w = tk.Toplevel(self.root)
+        w.overrideredirect(True)
+        w.attributes("-topmost", True)
+        try:
+            w.attributes("-alpha", 0.9)
+        except tk.TclError:
+            pass
+        tk.Label(w, text="🖱  Komputer ini sedang dikawal oleh cikgu", font=("Segoe UI", 11, "bold"),
+                 bg="#b45309", fg="white", padx=16, pady=6).pack()
+        w.update_idletasks()
+        w.geometry(f"+{(w.winfo_screenwidth() - w.winfo_width()) // 2}+0")
+        self.control_win = w
 
     # ---------- mesej ----------
     def show_message(self, text: str) -> None:
@@ -292,18 +361,64 @@ def visible_apps() -> list[str]:
     return list(names)[:30]
 
 
-def capture_screen(width: int, quality: int) -> str:
+_grabber = threading.local()
+
+
+def _grab_image():
+    """Tangkap skrin utama (dengan kursor). Mesti dipanggil dari thread capture yang sama."""
     import mss
+    from PIL import Image, ImageDraw
+    sct = getattr(_grabber, "sct", None)
+    if sct is None:
+        sct = _grabber.sct = mss.mss()
+    mon = sct.monitors[1]
+    raw = sct.grab(mon)
+    img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+    try:  # lukis kursor tetikus (mss tidak merakamnya)
+        import win32gui
+        _flags, _h, (cx, cy) = win32gui.GetCursorInfo()
+        x, y = cx - mon["left"], cy - mon["top"]
+        if 0 <= x < img.width and 0 <= y < img.height:
+            s = max(1, img.width // 1280)
+            arrow = [(x, y), (x, y + 17 * s), (x + 4 * s, y + 13 * s), (x + 7 * s, y + 20 * s),
+                     (x + 10 * s, y + 19 * s), (x + 7 * s, y + 12 * s), (x + 12 * s, y + 12 * s)]
+            ImageDraw.Draw(img).polygon(arrow, fill="white", outline="black")
+    except Exception:  # noqa: BLE001
+        pass
+    return img
+
+
+def _encode(img, width: int, quality: int) -> bytes:
     from PIL import Image
-    with mss.mss() as sct:
-        mon = sct.monitors[1]
-        raw = sct.grab(mon)
-        img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
     if img.width > width:
-        img = img.resize((width, int(img.height * width / img.width)), Image.LANCZOS)
+        img = img.resize((width, int(img.height * width / img.width)), Image.BILINEAR)
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=quality, optimize=True)
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    img.save(buf, "JPEG", quality=quality)
+    return buf.getvalue()
+
+
+def grab_jpeg(width: int, quality: int) -> bytes:
+    return _encode(_grab_image(), width, quality)
+
+
+def capture_screen(width: int, quality: int) -> str:
+    return base64.b64encode(grab_jpeg(width, quality)).decode("ascii")
+
+
+def _safe_input(ev: dict) -> None:
+    try:
+        from . import remote_input
+        remote_input.handle(ev)
+    except Exception:  # noqa: BLE001
+        log.exception("Gagal laksana input kawalan jauh")
+
+
+def _release_input() -> None:
+    try:
+        from . import remote_input
+        remote_input.release_all()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def open_in_chrome(url: str) -> None:

@@ -30,6 +30,14 @@ log = logging.getLogger("pcmm")
 SESSION_COOKIE = "pcmm_session"
 SESSION_TTL = 30 * 86400
 APP_ALERT_COOLDOWN = 300  # saat; elak spam alert untuk app yang sama
+FRAME_ACK_TIMEOUT = 1.5  # saat; jika dashboard lambat, teruskan strim
+QUALITY_RANK = {"low": 0, "med": 1, "high": 2}
+POWER_ACTIONS = {"shutdown": "Tutup PC", "restart": "Restart", "logoff": "Log keluar"}
+PROTECTED_PROCESSES = {
+    "system", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe",
+    "svchost.exe", "dwm.exe", "fontdrvhost.exe", "pcmm_agent.exe", "consent.exe", "lsaiso.exe",
+}
+INPUT_TYPES = {"move", "down", "up", "wheel", "key", "text", "keys"}
 
 
 class Hub:
@@ -46,6 +54,10 @@ class Hub:
         self.tg_messages: dict[str, int] = {}
         self.app_alerts: dict[tuple[str, str], float] = {}
         self.remote_url: str | None = None
+        self.quality: dict[WebSocket, str] = {}  # kualiti skrin live yang diminta setiap dashboard
+        self.controllers: dict[str, set[WebSocket]] = {}  # dashboard yang sedang mengawal PC
+        self.waiting: dict[str, set[WebSocket]] = {}  # dashboard yang belum terima bingkai terakhir
+        self.frame_seq: dict[str, int] = {}
 
     # ---------- utiliti ----------
     def pc(self, name: str) -> dict[str, Any]:
@@ -65,6 +77,7 @@ class Hub:
         data["full_access"] = pc_flags.get(name, False) or settings["global_full_access"]
         data["pc_full_access"] = pc_flags.get(name, False)
         data["online"] = data["service_online"] or data["ui_online"]
+        data["controlled"] = bool(self.controllers.get(name))
         return data
 
     def all_pcs(self) -> list[dict[str, Any]]:
@@ -131,17 +144,87 @@ class Hub:
                 self.live_mode.pop(name, None)
                 continue
             if name in focused:
-                mode = ("hi", 1)
+                wanted = [self.quality.get(ws, "med") for ws, pc in self.dashboards.items() if pc == name]
+                mode = ("stream", max(wanted, key=QUALITY_RANK.get))
             elif self.dashboards:
                 mode = ("thumb", settings["screenshot_interval"])
             else:
                 mode = ("off", 0)
             if self.live_mode.get(name) != mode:
                 self.live_mode[name] = mode
-                await self.send_agent(
-                    name, "ui",
-                    {"type": "live", "mode": mode[0], "interval": mode[1]},
-                )
+                msg: dict[str, Any] = {"type": "live", "mode": mode[0]}
+                if mode[0] == "stream":
+                    msg["quality"] = mode[1]
+                else:
+                    msg["interval"] = mode[1]
+                await self.send_agent(name, "ui", msg)
+
+    # ---------- strim skrin (bingkai binari) ----------
+    async def relay_frame(self, name: str, jpeg: bytes) -> None:
+        """Hantar bingkai ke dashboard yang sedang melihat PC ini; minta bingkai seterusnya bila sedia."""
+        viewers = [ws for ws, pc in self.dashboards.items() if pc == name]
+        if not viewers:
+            return
+        raw = name.encode()[:255]
+        packet = bytes([1, len(raw)]) + raw + jpeg
+        self.waiting[name] = set(viewers)
+        seq = self.frame_seq[name] = self.frame_seq.get(name, 0) + 1
+        for ws in viewers:
+            try:
+                await ws.send_bytes(packet)
+            except Exception:  # noqa: BLE001
+                self.waiting[name].discard(ws)
+        if not self.waiting[name]:
+            await self.next_frame(name)
+        else:
+            asyncio.get_running_loop().call_later(
+                FRAME_ACK_TIMEOUT, lambda: asyncio.ensure_future(self._ack_timeout(name, seq)))
+
+    async def _ack_timeout(self, name: str, seq: int) -> None:
+        if self.frame_seq.get(name) == seq and self.waiting.get(name):
+            self.waiting[name].clear()
+            await self.next_frame(name)
+
+    async def frame_ack(self, ws: WebSocket, name: str) -> None:
+        pending = self.waiting.get(name)
+        if pending and ws in pending:
+            pending.discard(ws)
+            if not pending:
+                await self.next_frame(name)
+
+    async def next_frame(self, name: str) -> None:
+        await self.send_agent(name, "ui", {"type": "next"})
+
+    # ---------- kawalan jauh ----------
+    async def set_control(self, ws: WebSocket, name: str | None, on: bool) -> None:
+        changed = []
+        for pc, ctrls in list(self.controllers.items()):
+            if ws in ctrls and (not on or pc != name):
+                ctrls.discard(ws)
+                changed.append(pc)
+        if on and name in self.pcs:
+            self.controllers.setdefault(name, set()).add(ws)
+            changed.append(name)
+        for pc in set(changed):
+            active = bool(self.controllers.get(pc))
+            if self.pc(pc).get("controlled") != active:
+                self.pc(pc)["controlled"] = active
+                await self.send_agent(pc, "ui", {"type": "control", "on": active})
+                await self.event(pc, "control_on" if active else "control_off", {})
+                await self.pc_changed(pc)
+
+    def is_controller(self, ws: WebSocket, name: str) -> bool:
+        return ws in self.controllers.get(name, set()) and self.dashboards.get(ws) == name
+
+    async def forget_dashboard(self, ws: WebSocket) -> None:
+        self.dashboards.pop(ws, None)
+        self.quality.pop(ws, None)
+        await self.set_control(ws, None, False)
+        for name, pending in list(self.waiting.items()):
+            if ws in pending:
+                pending.discard(ws)
+                if not pending:
+                    await self.next_frame(name)
 
     # ---------- permohonan install ----------
     async def new_install_request(self, pc: str, msg: dict[str, Any]) -> None:
@@ -288,6 +371,46 @@ class Hub:
                 f"🚫 <b>{esc(pc)}</b> ({esc(user)}) cuba buka <code>{esc(app_name)}</code>. "
                 f"Program telah ditutup."
             )
+
+
+def sanitize_input(ev: Any) -> dict[str, Any] | None:
+    """Benarkan hanya peristiwa tetikus/papan kekunci yang sah daripada dashboard."""
+    if not isinstance(ev, dict) or ev.get("t") not in INPUT_TYPES:
+        return None
+    t = ev["t"]
+    out: dict[str, Any] = {"t": t}
+
+    def unit(v: Any) -> float:
+        try:
+            return min(1.0, max(0.0, float(v)))
+        except (TypeError, ValueError):
+            return 0.0
+
+    if t in ("move", "down", "up", "wheel"):
+        out["x"], out["y"] = unit(ev.get("x")), unit(ev.get("y"))
+    if t in ("down", "up"):
+        out["b"] = ev.get("b") if ev.get("b") in (0, 1, 2) else 0
+    if t == "wheel":
+        try:
+            out["dy"] = max(-2400, min(2400, int(ev.get("dy", 0))))
+        except (TypeError, ValueError):
+            return None
+    if t == "key":
+        code = str(ev.get("code", ""))[:24]
+        if not code:
+            return None
+        out["code"], out["down"] = code, bool(ev.get("down"))
+    if t == "text":
+        text = str(ev.get("s", ""))[:500]
+        if not text:
+            return None
+        out["s"] = text
+    if t == "keys":
+        seq = [str(k)[:24] for k in (ev.get("seq") or [])][:4]
+        if not seq:
+            return None
+        out["seq"] = seq
+    return out
 
 
 def _natural_key(name: str) -> list[Any]:
@@ -620,6 +743,30 @@ def create_app(
             raise HTTPException(409, text)
         return {"ok": True, "message": text}
 
+    @app.post("/api/power")
+    async def power(request: Request):
+        require_login(request)
+        body = await request.json()
+        action = body.get("action")
+        if action not in POWER_ACTIONS:
+            raise HTTPException(400, "Tindakan tidak sah")
+        names = hub.resolve_targets(body.get("targets", "*"))
+        sent = [n for n in names if await hub.send_agent(n, "service", {"type": "power", "action": action})]
+        label = "SEMUA PC" if body.get("targets", "*") in ("*", "all") else ", ".join(sent)
+        await hub.event(None, "power", {"action": POWER_ACTIONS[action], "targets": label, "count": len(sent)})
+        return {"ok": True, "pcs": sent}
+
+    @app.post("/api/pc/{name}/kill")
+    async def kill_app(name: str, request: Request):
+        require_login(request)
+        proc = str((await request.json()).get("process", "")).strip()[:100]
+        if not proc or proc.lower() in PROTECTED_PROCESSES:
+            raise HTTPException(400, "Program ini tidak boleh ditutup")
+        if not await hub.send_agent(name, "service", {"type": "kill", "name": proc}):
+            raise HTTPException(409, f"{name} tidak online")
+        await hub.event(name, "app_killed", {"name": proc})
+        return {"ok": True}
+
     @app.post("/api/pc/{name}/forget")
     async def forget_pc(name: str, request: Request):
         require_login(request)
@@ -757,16 +904,33 @@ def create_app(
         try:
             while True:
                 msg = await ws.receive_json()
-                if msg.get("type") == "focus":
+                kind = msg.get("type")
+                if kind == "focus":
                     pc = msg.get("pc")
                     hub.dashboards[ws] = pc if pc in hub.pcs else None
+                    if msg.get("quality") in QUALITY_RANK:
+                        hub.quality[ws] = msg["quality"]
+                    if hub.dashboards[ws] is None:
+                        await hub.set_control(ws, None, False)
                     await hub.update_live()
+                elif kind == "ack":
+                    await hub.frame_ack(ws, str(msg.get("pc")))
+                elif kind == "control":
+                    pc = str(msg.get("pc"))
+                    on = bool(msg.get("on")) and hub.dashboards.get(ws) == pc
+                    await hub.set_control(ws, pc, on)
+                    await ws.send_json({"type": "control_state", "pc": pc, "on": on})
+                elif kind == "input":
+                    pc = str(msg.get("pc"))
+                    ev = sanitize_input(msg.get("ev"))
+                    if ev and hub.is_controller(ws, pc):
+                        await hub.send_agent(pc, "ui", {"type": "input", **ev})
         except WebSocketDisconnect:
             pass
         except Exception:  # noqa: BLE001
             log.exception("Ralat WebSocket dashboard")
         finally:
-            hub.dashboards.pop(ws, None)
+            await hub.forget_dashboard(ws)
             await hub.update_live()
 
     # ---------- WebSocket agent ----------
@@ -802,9 +966,21 @@ def create_app(
         await hub.update_live()
         try:
             while True:
-                msg = await ws.receive_json()
+                raw = await ws.receive()
+                if raw["type"] == "websocket.disconnect":
+                    raise WebSocketDisconnect(raw.get("code", 1000))
                 info["last_seen"] = time.time()
-                await handle_agent_msg(name, role, msg)
+                if raw.get("bytes") is not None:
+                    data = raw["bytes"]
+                    if role == "ui" and data[:1] == b"\x01" and len(data) < 4_000_000:
+                        await hub.relay_frame(name, data[1:])
+                    continue
+                try:
+                    msg = json.loads(raw.get("text") or "")
+                except ValueError:
+                    continue
+                if isinstance(msg, dict):
+                    await handle_agent_msg(name, role, msg)
         except WebSocketDisconnect:
             pass
         except Exception:  # noqa: BLE001
@@ -816,6 +992,7 @@ def create_app(
                 if role == "ui":
                     info["active_window"] = None
                     hub.live_mode.pop(name, None)
+                    hub.waiting.pop(name, None)
                 if not (info["service_online"] or info["ui_online"]):
                     await hub.event(name, "offline", {})
                 await hub.pc_changed(name)
@@ -857,6 +1034,10 @@ def create_app(
             await hub.send_agent(name, "ui", {"type": "pick_installer"})
         elif kind == "install_result":
             await hub.install_result(name, msg)
+        elif kind == "action_result":
+            await hub.event(name, "action_result", {
+                "action": str(msg.get("action", ""))[:30], "ok": bool(msg.get("ok")),
+                "msg": str(msg.get("msg", ""))[:200]})
         elif kind == "log":
             await hub.event(name, "agent_log", {"msg": str(msg.get("msg", ""))[:500]})
 
@@ -866,6 +1047,14 @@ def create_app(
         if action in ("approve", "deny"):
             _ok, text = await hub.decide_install(req_id, action == "approve", who)
             return text
+        if action == "power" and req_id in POWER_ACTIONS:
+            sent = [n for n in hub.resolve_targets("*")
+                    if await hub.send_agent(n, "service", {"type": "power", "action": req_id})]
+            await hub.event(None, "power", {"action": POWER_ACTIONS[req_id], "targets": "SEMUA PC",
+                                            "count": len(sent), "by": who})
+            return f"{POWER_ACTIONS[req_id]}: {len(sent)} PC"
+        if action == "cancel":
+            return "Dibatalkan"
         return "Arahan tidak dikenali"
 
     async def handle_tg_command(text: str, who: str) -> str:
@@ -884,6 +1073,8 @@ def create_app(
                 "/lock - kunci skrin semua PC\n"
                 "/unlock - buka kunci skrin\n"
                 "/pending - permohonan install menunggu\n"
+                "/restart - restart semua PC\n"
+                "/tutup - tutup semua PC\n"
                 "/web - link dashboard"
             )
         if cmd == "/status":
@@ -922,6 +1113,15 @@ def create_app(
         if cmd in ("/lock", "/unlock"):
             names = await hub.lock("*", cmd == "/lock")
             return f"{'🔒 Dikunci' if cmd == '/lock' else '🔓 Dibuka'}: {len(names)} PC"
+        if cmd in ("/restart", "/tutup", "/shutdown"):
+            action = "restart" if cmd == "/restart" else "shutdown"
+            if hub.telegram:
+                await hub.telegram.send(
+                    f"⚠️ {POWER_ACTIONS[action]} <b>SEMUA PC</b> pelajar? Kerja yang belum disimpan akan hilang.",
+                    buttons=[[(f"✅ Ya, {POWER_ACTIONS[action].lower()}", f"power:{action}"),
+                              ("❌ Batal", "cancel:x")]],
+                )
+            return ""
         if cmd == "/pending":
             pend = [r for r in store.install_requests() if r["status"] == "pending"]
             if not pend:
@@ -934,6 +1134,8 @@ def create_app(
                     )
             return ""
         return "Arahan tidak dikenali. Taip /help"
+
+    app.state.tg_handlers = {"command": handle_tg_command, "callback": handle_tg_callback}
 
     # ---------- fail statik ----------
     nocache = {"Cache-Control": "no-cache"}

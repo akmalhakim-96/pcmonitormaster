@@ -74,7 +74,10 @@ Untuk sekatan seluruh WiFi, termasuk phone pelajar, gunakan **NextDNS** (percuma
 
 | Mahu buat | Di dashboard / app |
 |---|---|
-| Lihat skrin semua pelajar | Tab **Makmal**. Tekan satu PC untuk skrin besar (live setiap 1 saat) |
+| Lihat skrin semua pelajar | Tab **Makmal**. Tekan satu PC untuk skrin **live seperti video** (hingga 15 bingkai sesaat) |
+| Kawal PC pelajar | Tekan PC, kemudian **🖱 Kawal PC**. Gerak tetikus, klik, taip; di phone: sentuh = klik, sentuh lama = klik kanan |
+| Tutup aplikasi | Tekan PC, kemudian **✕** pada nama aplikasi |
+| Log keluar / Restart / Tutup PC | Satu PC: butang dalam butiran PC. Semua: **⏻ Kuasa** di tab Makmal. Telegram: `/restart`, `/tutup` |
 | Hantar link ke semua PC | Tab **Link**: paste link dan tekan **Hantar**. Atau di phone: **Share** link ke app **PC Monitor** |
 | Hantar link ke beberapa PC | **☑️ Pilih PC**, tekan PC yang dikehendaki, kemudian **🔗 Hantar Link** |
 | Kunci skrin semua pelajar | **🔒 Kunci Skrin** |
@@ -83,7 +86,7 @@ Untuk sekatan seluruh WiFi, termasuk phone pelajar, gunakan **NextDNS** (percuma
 | Tambah laman/game disekat | **Tetapan**, kemudian **Simpan** (berkuat kuasa serta-merta) |
 | Semak sejarah | Tab **Aktiviti** (pilih "Alert sahaja" untuk perkara penting) |
 
-**Arahan Telegram:** `/status`, `/pc`, `/full_on`, `/full_off`, `/full_on PC05`, `/link https://...`, `/lock`, `/unlock`, `/pending`, `/web`
+**Arahan Telegram:** `/status`, `/pc`, `/full_on`, `/full_off`, `/full_on PC05`, `/link https://...`, `/lock`, `/unlock`, `/pending`, `/web`, `/restart`, `/tutup`
 
 **Link YouTube untuk pelajaran:** walaupun YouTube disekat, link yang dihantar oleh cikgu dibenarkan untuk **hari itu sahaja**.
 

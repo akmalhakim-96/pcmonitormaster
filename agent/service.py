@@ -15,6 +15,7 @@ import logging
 import ntpath
 import os
 import shutil
+import subprocess
 import sys
 import time
 import uuid
@@ -82,6 +83,12 @@ class ServiceAgent:
                 self.policy_file.write_text(json.dumps(msg), encoding="utf-8")
                 await asyncio.to_thread(self.apply_policy)
                 log.info("Polisi dikemas kini (full_access=%s)", msg.get("full_access"))
+        elif kind == "power":
+            ok, text = await asyncio.to_thread(self.power, str(msg.get("action")))
+            await self.link.send({"type": "action_result", "action": msg.get("action"), "ok": ok, "msg": text})
+        elif kind == "kill":
+            ok, text = await asyncio.to_thread(self.kill_app, str(msg.get("name", "")))
+            await self.link.send({"type": "action_result", "action": "kill", "ok": ok, "msg": text})
         elif kind == "run_installer":
             ok, text = await asyncio.to_thread(self.run_installer, msg)
             await self.link.send({"type": "install_result", "id": msg.get("id"), "ok": ok, "msg": text})
@@ -221,6 +228,37 @@ class ServiceAgent:
             except Exception:  # noqa: BLE001
                 log.exception("Gagal lancar agent UI")
             await asyncio.sleep(10)
+
+    # ---------------- kuasa & tutup aplikasi ----------------
+    def power(self, action: str) -> tuple[bool, str]:
+        flags = 0x08000000  # CREATE_NO_WINDOW
+        note = "PC ini akan ditutup oleh cikgu. Simpan kerja anda."
+        if action == "shutdown":
+            cmd = ["shutdown", "/s", "/f", "/t", "15", "/c", note]
+        elif action == "restart":
+            cmd = ["shutdown", "/r", "/f", "/t", "15", "/c", note.replace("ditutup", "dihidupkan semula")]
+        elif action == "logoff":
+            session = winutil.active_session()
+            if session == winutil.NO_SESSION or not winutil.session_user(session):
+                return False, "Tiada pengguna log masuk"
+            winutil.logoff_session(session)
+            return True, "Pengguna dilog keluar"
+        else:
+            return False, "Tindakan tidak dikenali"
+        res = subprocess.run(cmd, capture_output=True, text=True, creationflags=flags)
+        return res.returncode == 0, (res.stderr or res.stdout or "OK").strip()[:200]
+
+    def kill_app(self, name: str) -> tuple[bool, str]:
+        session = winutil.active_session()
+        user = (winutil.session_user(session) or "").lower()
+        lname = name.lower()
+        count = 0
+        for p in psutil.process_iter(["pid", "name", "username"]):
+            owner = (p.info.get("username") or "").split("\\")[-1].lower()
+            if (p.info.get("name") or "").lower() == lname and owner == user:
+                _kill(p)
+                count += 1
+        return count > 0, f"{count} proses {name} ditutup" if count else f"{name} tidak berjalan"
 
     # ---------------- pasang yang diluluskan ----------------
     def run_installer(self, msg: dict[str, Any]) -> tuple[bool, str]:

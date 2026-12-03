@@ -43,6 +43,16 @@ class Link:
         except Exception:  # noqa: BLE001
             return False
 
+    async def send_bytes(self, data: bytes) -> bool:
+        ws = self.ws
+        if ws is None:
+            return False
+        try:
+            await ws.send(data)  # bytes -> bingkai binari
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
     async def run(self) -> None:
         delay = 2.0
         while True:

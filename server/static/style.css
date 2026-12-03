@@ -215,19 +215,49 @@ main { padding: 16px; max-width: 1400px; margin: 0 auto; padding-bottom: 80px; }
 
 /* ---------- dialog PC ---------- */
 .pc-dialog {
-  border: 0; padding: 0; border-radius: 16px; width: min(1100px, 100vw - 16px);
+  border: 0; padding: 0; border-radius: 16px; width: min(1400px, 100vw - 16px);
   max-height: calc(100vh - 16px); background: var(--surface); color: var(--text);
   box-shadow: 0 20px 60px rgba(0,0,0,.4);
 }
-.pc-dialog::backdrop { background: rgba(0,0,0,.6); }
-.dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; }
+.pc-dialog::backdrop, .small-dialog::backdrop { background: rgba(0,0,0,.6); }
+.dlg-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex-wrap: wrap; }
 .dlg-head h2 { margin: 0; font-size: 18px; }
-.screen-wrap { background: #000; aspect-ratio: 16 / 9; display: grid; place-items: center; }
-.screen-wrap img { width: 100%; height: 100%; object-fit: contain; }
+.dlg-head select { width: auto; padding: 7px 10px; }
+.live-badge { font-size: 12px; font-weight: 700; color: var(--danger); }
+.live-badge.idle { color: var(--muted); }
+.screen-wrap {
+  position: relative; background: #000; display: grid; place-items: center;
+  height: min(68vh, calc((100vw - 16px) * 9 / 16)); overflow: hidden;
+}
+.screen-wrap canvas { max-width: 100%; max-height: 100%; display: block; outline: none; }
+.screen-wrap.controlling canvas { cursor: crosshair; touch-action: none; box-shadow: 0 0 0 3px var(--warn); }
+.screen-wrap:fullscreen { height: 100vh; }
+.ctrl-hint {
+  position: absolute; bottom: 8px; left: 8px; background: var(--warn);
+  color: #fff; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; pointer-events: none;
+}
+.ctrl-bar { padding: 10px 16px 0; display: grid; gap: 8px; }
+.ctrl-bar input { flex: 1; min-width: 180px; }
+.keys { display: flex; flex-wrap: wrap; gap: 6px; }
+.keys button {
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit;
+  font-size: 13px; padding: 7px 10px; border-radius: 8px; cursor: pointer; min-height: 36px;
+}
+.keys button.active { background: var(--warn); color: #fff; border-color: var(--warn); }
 .dlg-info { padding: 12px 16px; display: grid; gap: 4px; font-size: 14px; }
 .dlg-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; align-items: center; }
 .pc-dialog .section-title, .pc-dialog .list { margin-left: 16px; margin-right: 16px; }
 .pc-dialog .list { margin-bottom: 16px; }
+.apps .app-kill {
+  border: 0; background: none; color: var(--danger); cursor: pointer; font-size: 12px; padding: 0 0 0 4px;
+}
+.small-dialog {
+  border: 0; border-radius: 16px; padding: 18px; width: min(420px, 100vw - 32px);
+  background: var(--surface); color: var(--text);
+}
+.small-dialog h3 { margin-top: 0; }
+.power-grid { display: grid; gap: 8px; margin: 12px 0; }
+.btn.warn-on { background: var(--warn); color: #fff; border-color: var(--warn); }
 .apps { display: flex; flex-wrap: wrap; gap: 4px; }
 .apps span { background: var(--surface-2); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
 
