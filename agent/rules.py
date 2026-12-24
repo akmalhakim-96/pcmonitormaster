@@ -171,3 +171,18 @@ def title_blocked(title: str, labels: list[str]) -> str | None:
         if lab in parts:
             return lab
     return None
+
+
+BUILTIN_ACCOUNTS = {"administrator", "guest", "defaultaccount", "wdagutilityaccount", "defaultuser0"}
+
+
+def accounts_to_hide(accounts: list[dict[str, Any]]) -> list[str]:
+    """Akaun Administrator yang patut disorok dari skrin log masuk.
+
+    Hanya jika ada sekurang-kurangnya satu akaun BUKAN admin yang aktif, supaya PC tidak
+    terkunci tanpa sebarang akaun yang kelihatan. accounts: [{"name", "admin", "disabled"}].
+    """
+    usable = [a for a in accounts if not a.get("disabled") and a["name"].lower() not in BUILTIN_ACCOUNTS]
+    if not any(not a.get("admin") for a in usable):
+        return []
+    return [a["name"] for a in usable if a.get("admin")]

@@ -158,6 +158,8 @@ async function start() {
   S.requests = st.install_requests;
   S.links = st.links;
   S.system = st.system;
+  if (S.loadedVersion && st.system.version && st.system.version !== S.loadedVersion) { location.reload(); return; }
+  S.loadedVersion = S.loadedVersion || st.system.version;
   S.groups = st.groups || [];
   renderAll();
   connectWs();
@@ -439,7 +441,10 @@ function renderSettingsForm() {
   for (const key of ["blocked_sites", "allowed_sites", "blocked_apps"]) {
     f.elements[key].value = (S.settings[key] || []).join("\n");
   }
-  for (const key of ["block_installs", "safe_search", "telegram_alert_blocked_apps", "block_admins", "block_other_browsers"]) {
+  f.elements.student_account.value = S.settings.student_account || "";
+  f.elements.student_password.value = S.settings.student_password || "";
+  for (const key of ["block_installs", "safe_search", "telegram_alert_blocked_apps", "block_admins", "block_other_browsers",
+                     "hide_admin_accounts"]) {
     f.elements[key].checked = !!S.settings[key];
   }
   f.elements.screenshot_interval.value = S.settings.screenshot_interval;
@@ -465,6 +470,9 @@ $("#settingsForm").addEventListener("submit", async (e) => {
       telegram_alert_blocked_apps: f.elements.telegram_alert_blocked_apps.checked,
       block_admins: f.elements.block_admins.checked,
       block_other_browsers: f.elements.block_other_browsers.checked,
+      hide_admin_accounts: f.elements.hide_admin_accounts.checked,
+      student_account: f.elements.student_account.value.trim(),
+      student_password: f.elements.student_password.value,
       screenshot_interval: Number(f.elements.screenshot_interval.value) || 5,
     });
     renderSettingsForm();
@@ -486,6 +494,8 @@ $("#globalFull").addEventListener("change", async (e) => {
 // ================= Tetapan sistem =================
 function setSystem(sys) {
   if (!sys) return;
+  // server sudah dikemas kini: muat semula supaya JavaScript baharu digunakan
+  if (sys.version && S.loadedVersion && sys.version !== S.loadedVersion) { location.reload(); return; }
   if (!S.system?.ts || sys.ts >= S.system.ts) S.system = sys;
   renderSystem();
 }
@@ -1082,6 +1092,18 @@ function policyStatusHtml(p) {
     · ${parts.join(" · ") || "Chrome/Edge tidak dijumpai"}${st.admin_user ? " · <span class='muted'>pengguna Administrator</span>" : ""}`;
 }
 
+function accountsHtml(p) {
+  const a = p.policy_status?.accounts;
+  if (!a) return "";
+  if (a.error) return `👤 Akaun Windows: <b style="color:var(--danger)">⚠️ ${esc(a.error)}</b>`;
+  const bits = [];
+  bits.push(a.hidden?.length ? `admin disorok (${esc(a.hidden.join(", "))})`
+    : (a.admins?.length && S.settings.hide_admin_accounts && !p.full_access
+      ? `<b style="color:var(--warn)">admin tidak disorok: tiada akaun pelajar Standard User</b>` : "admin dipaparkan"));
+  bits.push(a.autologon ? `log masuk automatik: <b>${esc(a.autologon)}</b>` : "tiada log masuk automatik");
+  return `👤 Akaun Windows: ${bits.join(" · ")}${a.warning ? ` · <b style="color:var(--warn)">⚠️ ${esc(a.warning)}</b>` : ""}`;
+}
+
 function renderDialogInfo() {
   const p = S.pcs.get(S.focusPc);
   if (!p) return;
@@ -1094,6 +1116,7 @@ function renderDialogInfo() {
       ${p.online && !p.service_online ? ` · <b style="color:var(--danger)">⚠️ Servis perlindungan tidak berjalan</b>` : ""}</div>
     <div>Sedang dibuka: <b>${esc(p.active_window || "-")}</b></div>
     <div>${policyStatusHtml(p)}</div>
+    <div>${accountsHtml(p)}</div>
     <div class="row" style="align-items:center">Folder:
       <select id="dlgFolder" style="width:auto">
         <option value="">— Tiada folder —</option>

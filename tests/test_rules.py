@@ -101,3 +101,26 @@ def test_title_matches_blocked_site():
     assert title_blocked("Facebook - Google Chrome", labels) == "facebook"
     assert title_blocked("cara sekat youtube - Carian Google - Google Chrome", labels) is None
     assert title_blocked("Google Docs - Google Chrome", labels) is None
+
+
+def test_accounts_to_hide():
+    from agent.rules import accounts_to_hide
+    accts = [{"name": "Cikgu", "admin": True}, {"name": "Komputer 02", "admin": False},
+             {"name": "Administrator", "admin": True, "disabled": True}, {"name": "Guest", "admin": False}]
+    assert accounts_to_hide(accts) == ["Cikgu"]
+    # semua akaun admin: jangan sorok apa-apa (elak PC tanpa akaun kelihatan)
+    assert accounts_to_hide([{"name": "Cikgu", "admin": True}, {"name": "Murid", "admin": True}]) == []
+    # akaun pelajar dilumpuhkan: jangan sorok
+    assert accounts_to_hide([{"name": "Cikgu", "admin": True}, {"name": "Murid", "admin": False, "disabled": True}]) == []
+
+
+def test_policy_accounts():
+    base = {"blocked_sites": [], "blocked_apps": [], "allowed_sites": [], "block_installs": True,
+            "safe_search": True, "global_full_access": False, "screenshot_interval": 5,
+            "hide_admin_accounts": True, "student_account": " Komputer 02 ", "student_password": ""}
+    p = build_policy(base, False, [])
+    assert p["hide_admins"] is True and p["autologon"] == {"user": "Komputer 02", "password": ""}
+    p = build_policy(base, True, [])  # Full Access: akaun admin dipaparkan semula
+    assert p["hide_admins"] is False
+    base["student_account"] = ""
+    assert build_policy(base, False, [])["autologon"] is None

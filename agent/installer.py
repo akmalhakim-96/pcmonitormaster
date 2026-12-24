@@ -131,4 +131,12 @@ def uninstall() -> None:
                 winutil.set_task_manager_disabled(sid, False)
     except OSError:
         pass
+    try:  # papar semula akaun admin & matikan log masuk automatik yang ditetapkan oleh agent
+        state = json.loads((DATA_DIR / "accounts_state.json").read_text(encoding="utf-8"))
+        for name in state.get("hidden", []):
+            winutil.set_account_hidden(name, False)
+        if state.get("autologon"):
+            winutil.set_autologon(None)
+    except (OSError, ValueError):
+        pass
     shutil.rmtree(DATA_DIR, ignore_errors=True)

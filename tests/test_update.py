@@ -115,3 +115,26 @@ def test_named_tunnel_reports_fixed_url(tmp_path):
 
     asyncio.run(run())
     assert urls[0] == "https://pcmonitor.sekolah.my"
+
+
+def test_installer_task_allows_battery_and_logs(tmp_path):
+    from server.updater import installer_task_script
+    script = installer_task_script(tmp_path / "PCMM-Guru-Setup-1.0.14.exe", tmp_path / "logs" / "u.log")
+    assert "-AllowStartIfOnBatteries" in script and "-DontStopIfGoingOnBatteries" in script
+    assert "/VERYSILENT" in script and "/LOG=" in script and "Start-ScheduledTask" in script
+
+
+def test_install_not_run_twice(tmp_path):
+    import asyncio
+
+    from server.updater import Updater
+    u = Updater("1.0.12", "http://example.invalid", tmp_path / "updates")
+    u.latest = {"version": "1.0.13"}
+
+    async def run():
+        async with u._lock:  # pemasangan pertama sedang berjalan
+            info = await u.install()
+        return info
+
+    info = asyncio.run(run())
+    assert info["error"] is None  # panggilan kedua tidak cuba muat turun / tulis fail

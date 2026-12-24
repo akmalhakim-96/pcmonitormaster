@@ -1253,7 +1253,8 @@ def create_app(
                     hub.thumbs[name] = shot
                 await hub.broadcast({"type": "screenshot", **shot})
         elif kind == "policy_status":
-            info["policy_status"] = {k: msg.get(k) for k in ("full_access", "expected", "browsers", "error", "admin_user")}
+            info["policy_status"] = {k: msg.get(k) for k in ("full_access", "expected", "browsers", "error",
+                                                              "admin_user", "accounts")}
             await hub.pc_changed(name)
         elif kind == "blocked_site":
             site = str(msg.get("name", "?"))[:60]

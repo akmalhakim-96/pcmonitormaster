@@ -71,6 +71,45 @@ class ServiceAgent:
             self.policy_error = str(exc)[:200]
             log.exception("Gagal tulis polisi pelayar")
         self.taskmgr_user = None  # paksa semak semula Task Manager
+        try:
+            self.apply_accounts()
+        except Exception as exc:  # noqa: BLE001
+            self.accounts_info = {"error": str(exc)[:200]}
+            log.exception("Gagal tetapkan akaun Windows")
+
+    def apply_accounts(self) -> None:
+        """Sorok akaun admin dari skrin log masuk & log masuk automatik ke akaun pelajar."""
+        state_file = self.data_dir / "accounts_state.json"
+        try:
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            state = {"hidden": [], "autologon": False}
+        accounts = winutil.local_accounts()
+        want = rules.accounts_to_hide(accounts) if self.policy.get("hide_admins") else []
+        for name in state["hidden"]:  # papar semula yang tidak lagi perlu disorok
+            if name not in want:
+                winutil.set_account_hidden(name, False)
+        for name in want:
+            winutil.set_account_hidden(name, True)
+        auto = self.policy.get("autologon") or None
+        names = {a["name"].lower(): a for a in accounts}
+        warning = None
+        if auto and auto.get("user"):
+            acct = names.get(auto["user"].lower())
+            if not acct:
+                warning = f"Akaun '{auto['user']}' tiada di PC ini"
+                auto = None
+            elif acct["admin"]:
+                warning = f"Akaun '{auto['user']}' ialah Administrator; tukar kepada Standard User"
+        if auto:
+            winutil.set_autologon(auto["user"], auto.get("password", ""))
+        elif state.get("autologon"):
+            winutil.set_autologon(None)
+        state = {"hidden": want, "autologon": bool(auto)}
+        state_file.write_text(json.dumps(state), encoding="utf-8")
+        self.accounts_info = {"hidden": want, "autologon": auto["user"] if auto else None, "warning": warning,
+                              "admins": [a["name"] for a in accounts if a["admin"] and not a["disabled"]
+                                         and a["name"].lower() not in rules.BUILTIN_ACCOUNTS]}
 
     def policy_status(self) -> dict[str, Any]:
         """Semak semula registry: adakah sekatan web benar-benar tertulis untuk Chrome & Edge?"""
@@ -84,6 +123,7 @@ class ServiceAgent:
         session = winutil.active_session()
         user = winutil.session_user(session)
         status["admin_user"] = bool(user and self._is_admin(user))
+        status["accounts"] = getattr(self, "accounts_info", None)
         return status
 
     async def on_connect(self) -> None:
@@ -273,23 +313,32 @@ class ServiceAgent:
         target_dir.mkdir(parents=True, exist_ok=True)
         target = target_dir / f"PCMM-Pelajar-Setup-{version or 'baru'}.exe"
         try:
-            with urllib.request.urlopen(base + path, timeout=300) as resp, open(target, "wb") as f:
-                shutil.copyfileobj(resp, f)
+            if not (target.is_file() and rules.sha256_file(str(target)) == expected):
+                part = target.with_suffix(".part")
+                with urllib.request.urlopen(base + path, timeout=300) as resp, open(part, "wb") as f:
+                    shutil.copyfileobj(resp, f)
+                if rules.sha256_file(str(part)) != expected:
+                    part.unlink(missing_ok=True)
+                    return False, "Fail kemas kini rosak (SHA-256 tidak sepadan)"
+                part.replace(target)
         except OSError as exc:
             return False, f"Gagal muat turun kemas kini: {exc}"
-        if rules.sha256_file(str(target)) != expected:
-            target.unlink(missing_ok=True)
-            return False, "Fail kemas kini rosak (SHA-256 tidak sepadan)"
-        flags = 0x08000000
-        tr = f"{target} /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
-        try:
-            subprocess.run(["schtasks", "/Create", "/F", "/TN", "PCMM_Update", "/SC", "ONCE", "/ST", "23:59",
-                            "/RU", "SYSTEM", "/RL", "HIGHEST", "/TR", tr],
-                           check=True, capture_output=True, creationflags=flags)
-            subprocess.run(["schtasks", "/Run", "/TN", "PCMM_Update"], check=True, capture_output=True,
-                           creationflags=flags)
-        except (OSError, subprocess.CalledProcessError) as exc:
-            return False, f"Gagal mula pemasangan: {exc}"
+        log_file = self.data_dir / "logs" / "update-install.log"
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        exe = str(target).replace("'", "''")
+        script = (
+            f"$a = New-ScheduledTaskAction -Execute '{exe}' "
+            f"-Argument '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=\"{log_file}\"'; "
+            "$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; "
+            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+            "-ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew; "
+            "Register-ScheduledTask -TaskName 'PCMM_Update' -Action $a -Principal $p -Settings $s -Force | Out-Null; "
+            "Start-ScheduledTask -TaskName 'PCMM_Update'"
+        )
+        res = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                              "-Command", script], capture_output=True, text=True, creationflags=0x08000000)
+        if res.returncode != 0:
+            return False, "Gagal mula pemasangan: " + (res.stderr or res.stdout).strip()[:200]
         log.info("Kemas kini ke versi %s bermula", version)
         return True, f"Mengemas kini ke versi {version}"
 

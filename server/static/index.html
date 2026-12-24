@@ -185,6 +185,13 @@
             <label class="check"><input type="checkbox" name="safe_search"> Paksa SafeSearch Google &amp; YouTube Restricted</label>
             <label class="check"><input type="checkbox" name="telegram_alert_blocked_apps"> Alert Telegram bila program disekat dibuka</label>
             <label class="check"><input type="checkbox" name="block_admins"> Sekat juga akaun Administrator (guna Full Access untuk bebaskan)</label>
+            <label class="check"><input type="checkbox" name="hide_admin_accounts"> Sorok akaun Administrator dari skrin log masuk (dipaparkan semula semasa Full Access)</label>
+            <label class="field">Log masuk automatik ke akaun pelajar: nama akaun
+              <input type="text" name="student_account" placeholder="contoh: Pelajar (kosongkan untuk tidak guna)" autocomplete="off">
+            </label>
+            <label class="field">Password akaun pelajar (kosongkan jika tiada password)
+              <input type="password" name="student_password" autocomplete="new-password">
+            </label>
             <label class="check"><input type="checkbox" name="block_other_browsers"> Tutup pelayar lain (Firefox, Opera, Brave, Vivaldi…) – hanya Chrome &amp; Edge dibenarkan</label>
             <label class="field">Kekerapan gambar skrin (saat)
               <input type="number" name="screenshot_interval" min="2" max="60">

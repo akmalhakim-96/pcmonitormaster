@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -54,20 +55,33 @@ def read_bundle_info(downloads: Path) -> dict[str, Any]:
         return {}
 
 
-def run_detached_installer(installer: Path) -> None:
-    """Jalankan pemasang melalui tugas Task Scheduler sekali sahaja (sebagai SYSTEM).
+def installer_task_script(installer: Path, log_file: Path, task: str = TASK_NAME) -> str:
+    """Skrip PowerShell: daftar & mula tugas SYSTEM yang menjalankan pemasang secara senyap.
 
-    Pemasang akan menutup server/agent semasa memasang, jadi ia mesti berjalan di luar proses kita.
+    Berjalan walaupun laptop guna bateri (lalai Task Scheduler menghalangnya).
     """
+    exe = str(installer).replace("'", "''")
+    args = f'{SILENT_ARGS} /LOG="{log_file}"'.replace("'", "''")
+    return (
+        f"$a = New-ScheduledTaskAction -Execute '{exe}' -Argument '{args}'; "
+        "$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; "
+        "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+        "-ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew; "
+        f"Register-ScheduledTask -TaskName '{task}' -Action $a -Principal $p -Settings $s -Force | Out-Null; "
+        f"Start-ScheduledTask -TaskName '{task}'"
+    )
+
+
+def run_detached_installer(installer: Path, log_file: Path) -> None:
+    """Jalankan pemasang di luar proses server (pemasang akan menutup server semasa memasang)."""
     if sys.platform != "win32":
         raise RuntimeError("Kemas kini automatik hanya untuk Windows")
-    flags = 0x08000000  # CREATE_NO_WINDOW
-    tr = f"{installer} {SILENT_ARGS}"
-    subprocess.run(["schtasks", "/Create", "/F", "/TN", TASK_NAME, "/SC", "ONCE", "/ST", "23:59",
-                    "/RU", "SYSTEM", "/RL", "HIGHEST", "/TR", tr],
-                   check=True, capture_output=True, creationflags=flags)
-    subprocess.run(["schtasks", "/Run", "/TN", TASK_NAME], check=True, capture_output=True,
-                   creationflags=flags)
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+         "-Command", installer_task_script(installer, log_file)],
+        capture_output=True, text=True, creationflags=0x08000000)
+    if res.returncode != 0:
+        raise RuntimeError("Gagal mula pemasang: " + (res.stderr or res.stdout).strip()[:300])
 
 
 class Updater:
@@ -78,6 +92,7 @@ class Updater:
         self.latest: dict[str, Any] | None = None
         self.state = "idle"  # idle | checking | downloading | installing | error
         self.error: str | None = None
+        self._lock = asyncio.Lock()
 
     @property
     def available(self) -> bool:
@@ -115,26 +130,39 @@ class Updater:
         """Muat turun & pasang versi terkini PC guru. Server akan restart sendiri."""
         if not self.available:
             return self.info()
-        latest = self.latest or {}
-        name = latest.get("guru_file", "PCMM-Guru-Setup.exe")
-        self.work_dir.mkdir(parents=True, exist_ok=True)
-        target = self.work_dir / f"PCMM-Guru-Setup-{latest['version']}.exe"
-        try:
-            self.state = "downloading"
-            async with httpx.AsyncClient(timeout=600, follow_redirects=True) as client:
-                async with client.stream("GET", f"{self.update_url}/{name}") as r:
-                    r.raise_for_status()
-                    with open(target, "wb") as f:
-                        async for chunk in r.aiter_bytes(1 << 20):
-                            f.write(chunk)
+        if self._lock.locked():  # sudah sedang berjalan (butang ditekan dua kali / semakan automatik)
+            return self.info()
+        async with self._lock:
+            latest = self.latest or {}
+            name = latest.get("guru_file", "PCMM-Guru-Setup.exe")
             expected = latest.get("guru_sha256")
-            if expected and sha256_file(target) != expected:
-                target.unlink(missing_ok=True)
-                raise RuntimeError("Fail kemas kini rosak (SHA-256 tidak sepadan)")
-            self.state = "installing"
-            run_detached_installer(target)
-            log.info("Memasang versi %s", latest["version"])
-        except Exception as exc:  # noqa: BLE001
-            self.state, self.error = "error", str(exc)
-            log.warning("Kemas kini gagal: %s", exc)
-        return self.info()
+            self.work_dir.mkdir(parents=True, exist_ok=True)
+            target = self.work_dir / f"PCMM-Guru-Setup-{latest['version']}.exe"
+            log_file = self.work_dir.parent / "logs" / "update-install.log"
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            self.error = None
+            try:
+                # Fail yang sudah dimuat turun dengan betul digunakan semula (mungkin sedang dibuka pemasang)
+                if not (target.is_file() and expected and sha256_file(target) == expected):
+                    self.state = "downloading"
+                    part = target.with_suffix(".part")
+                    async with httpx.AsyncClient(timeout=600, follow_redirects=True) as client:
+                        async with client.stream("GET", f"{self.update_url}/{name}") as r:
+                            r.raise_for_status()
+                            with open(part, "wb") as f:
+                                async for chunk in r.aiter_bytes(1 << 20):
+                                    f.write(chunk)
+                    if expected and sha256_file(part) != expected:
+                        part.unlink(missing_ok=True)
+                        raise RuntimeError("Fail kemas kini rosak (SHA-256 tidak sepadan)")
+                    part.replace(target)
+                self.state = "installing"
+                run_detached_installer(target, log_file)
+                log.info("Memasang versi %s", latest["version"])
+            except PermissionError:
+                self.state = "installing"
+                self.error = "Pemasang sedang berjalan. Tunggu 1–2 minit, kemudian muat semula halaman."
+            except Exception as exc:  # noqa: BLE001
+                self.state, self.error = "error", str(exc)
+                log.warning("Kemas kini gagal: %s", exc)
+            return self.info()

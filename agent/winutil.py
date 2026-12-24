@@ -91,6 +91,56 @@ def browser_policy_counts() -> dict[str, dict[str, Any]]:
     return out
 
 
+USERLIST = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList"
+WINLOGON = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"
+
+
+def local_accounts() -> list[dict[str, Any]]:
+    """Akaun pengguna tempatan: [{"name", "admin", "disabled"}]."""
+    out = []
+    resume = 0
+    while True:
+        users, _total, resume = win32net.NetUserEnum(None, 1, win32netcon.FILTER_NORMAL_ACCOUNT, resume)
+        for u in users:
+            out.append({"name": u["name"], "admin": is_user_admin(u["name"]),
+                        "disabled": bool(u["flags"] & win32netcon.UF_ACCOUNTDISABLE)})
+        if not resume:
+            break
+    return out
+
+
+def set_account_hidden(name: str, hidden: bool) -> None:
+    """Sorok / papar akaun di skrin log masuk Windows."""
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, USERLIST, 0, winreg.KEY_ALL_ACCESS) as key:
+        if hidden:
+            winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, 0)
+        else:
+            _delete_value(key, name)
+
+
+def set_autologon(user: str | None, password: str = "") -> None:
+    """Log masuk automatik ke akaun pelajar semasa PC dihidupkan (None = matikan)."""
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, WINLOGON, 0, winreg.KEY_ALL_ACCESS) as key:
+        if user:
+            winreg.SetValueEx(key, "AutoAdminLogon", 0, winreg.REG_SZ, "1")
+            winreg.SetValueEx(key, "DefaultUserName", 0, winreg.REG_SZ, user)
+            winreg.SetValueEx(key, "DefaultDomainName", 0, winreg.REG_SZ, os.environ.get("COMPUTERNAME", "."))
+            winreg.SetValueEx(key, "DefaultPassword", 0, winreg.REG_SZ, password or "")
+            _delete_value(key, "AutoLogonCount")  # kekal, bukan sekali sahaja
+        else:
+            winreg.SetValueEx(key, "AutoAdminLogon", 0, winreg.REG_SZ, "0")
+            _delete_value(key, "DefaultPassword")
+    if user:
+        # Windows 11: "Windows Hello sahaja" menghalang log masuk automatik bagi akaun tempatan
+        try:
+            with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE,
+                                    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\PasswordLess\Device",
+                                    0, winreg.KEY_ALL_ACCESS) as key:
+                winreg.SetValueEx(key, "DevicePasswordLessBuildVersion", 0, winreg.REG_DWORD, 0)
+        except OSError:
+            pass
+
+
 def set_task_manager_disabled(user_sid: str, disabled: bool) -> None:
     """Sekat Task Manager untuk pelajar supaya tidak boleh tutup agent UI."""
     path = user_sid + r"\Software\Microsoft\Windows\CurrentVersion\Policies\System"

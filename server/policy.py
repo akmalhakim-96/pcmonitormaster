@@ -94,6 +94,11 @@ def build_policy(
         "allowed_sites": allowed,
         "blocked_apps": apps,
         "enforce_admins": bool(settings.get("block_admins", True)) and not full,
+        # Akaun Windows: sorok admin dari skrin log masuk (dipaparkan semula semasa Full Access)
+        "hide_admins": bool(settings.get("hide_admin_accounts", True)) and not full,
+        "autologon": ({"user": str(settings.get("student_account", "")).strip()[:64],
+                       "password": str(settings.get("student_password", ""))[:128]}
+                      if str(settings.get("student_account", "")).strip() else None),
         "block_installs": bool(settings.get("block_installs")) and not full,
         "safe_search": bool(settings.get("safe_search")) and not full,
         "screenshot_interval": int(settings.get("screenshot_interval", 5)),
