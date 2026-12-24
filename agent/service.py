@@ -92,15 +92,10 @@ class ServiceAgent:
         for name in want:
             winutil.set_account_hidden(name, True)
         auto = self.policy.get("autologon") or None
-        names = {a["name"].lower(): a for a in accounts}
         warning = None
-        if auto and auto.get("user"):
-            acct = names.get(auto["user"].lower())
-            if not acct:
-                warning = f"Akaun '{auto['user']}' tiada di PC ini"
-                auto = None
-            elif acct["admin"]:
-                warning = f"Akaun '{auto['user']}' ialah Administrator; tukar kepada Standard User"
+        if auto:
+            user, warning = rules.pick_student(accounts, auto.get("user", ""))
+            auto = {**auto, "user": user} if user else None
         if auto:
             winutil.set_autologon(auto["user"], auto.get("password", ""))
         elif state.get("autologon"):

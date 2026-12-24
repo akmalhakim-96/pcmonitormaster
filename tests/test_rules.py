@@ -117,10 +117,24 @@ def test_accounts_to_hide():
 def test_policy_accounts():
     base = {"blocked_sites": [], "blocked_apps": [], "allowed_sites": [], "block_installs": True,
             "safe_search": True, "global_full_access": False, "screenshot_interval": 5,
-            "hide_admin_accounts": True, "student_account": " Komputer 02 ", "student_password": ""}
+            "hide_admin_accounts": True, "auto_login": True, "student_account": " Komputer 02 ", "student_password": ""}
     p = build_policy(base, False, [])
     assert p["hide_admins"] is True and p["autologon"] == {"user": "Komputer 02", "password": ""}
     p = build_policy(base, True, [])  # Full Access: akaun admin dipaparkan semula
     assert p["hide_admins"] is False
-    base["student_account"] = ""
+    base["student_account"] = ""  # nama kosong: setiap PC cari sendiri
+    assert build_policy(base, False, [])["autologon"] == {"user": "", "password": ""}
+    base["auto_login"] = False
     assert build_policy(base, False, [])["autologon"] is None
+
+
+def test_pick_student_per_pc():
+    from agent.rules import pick_student
+    admin = {"name": "Cikgu", "admin": True}
+    pc2 = [admin, {"name": "Komputer 02", "admin": False}, {"name": "Guest", "admin": False}]
+    assert pick_student(pc2) == ("Komputer 02", None)
+    assert pick_student(pc2, "Komputer 07") == ("Komputer 02", None)  # nama tiada: cari sendiri
+    two = pc2 + [{"name": "Murid", "admin": False}]
+    assert pick_student(two, "murid") == ("Murid", None)
+    assert pick_student(two)[0] is None and "Lebih daripada satu" in pick_student(two)[1]
+    assert pick_student([admin])[0] is None

@@ -444,7 +444,7 @@ function renderSettingsForm() {
   f.elements.student_account.value = S.settings.student_account || "";
   f.elements.student_password.value = S.settings.student_password || "";
   for (const key of ["block_installs", "safe_search", "telegram_alert_blocked_apps", "block_admins", "block_other_browsers",
-                     "hide_admin_accounts"]) {
+                     "hide_admin_accounts", "auto_login"]) {
     f.elements[key].checked = !!S.settings[key];
   }
   f.elements.screenshot_interval.value = S.settings.screenshot_interval;
@@ -471,6 +471,7 @@ $("#settingsForm").addEventListener("submit", async (e) => {
       block_admins: f.elements.block_admins.checked,
       block_other_browsers: f.elements.block_other_browsers.checked,
       hide_admin_accounts: f.elements.hide_admin_accounts.checked,
+      auto_login: f.elements.auto_login.checked,
       student_account: f.elements.student_account.value.trim(),
       student_password: f.elements.student_password.value,
       screenshot_interval: Number(f.elements.screenshot_interval.value) || 5,

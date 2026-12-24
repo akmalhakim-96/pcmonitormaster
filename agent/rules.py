@@ -176,6 +176,24 @@ def title_blocked(title: str, labels: list[str]) -> str | None:
 BUILTIN_ACCOUNTS = {"administrator", "guest", "defaultaccount", "wdagutilityaccount", "defaultuser0"}
 
 
+def pick_student(accounts: list[dict[str, Any]], preferred: str = "") -> tuple[str | None, str | None]:
+    """Akaun untuk log masuk automatik pada PC ini. Pulangkan (nama, amaran).
+
+    Nama setiap PC boleh berbeza: jika nama pilihan tiada, ambil satu-satunya akaun
+    Standard User yang aktif.
+    """
+    students = [a["name"] for a in accounts
+                if not a.get("disabled") and not a.get("admin") and a["name"].lower() not in BUILTIN_ACCOUNTS]
+    for name in students:
+        if name.lower() == preferred.strip().lower():
+            return name, None
+    if len(students) == 1:
+        return students[0], None
+    if not students:
+        return None, "Tiada akaun Standard User di PC ini; tukar akaun pelajar kepada Standard User"
+    return None, "Lebih daripada satu akaun pelajar (" + ", ".join(students) + "); taip nama di Tetapan"
+
+
 def accounts_to_hide(accounts: list[dict[str, Any]]) -> list[str]:
     """Akaun Administrator yang patut disorok dari skrin log masuk.
 

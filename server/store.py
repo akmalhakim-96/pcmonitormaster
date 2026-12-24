@@ -48,6 +48,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "block_admins": True,
     "block_other_browsers": True,
     "hide_admin_accounts": True,
+    "auto_login": False,
     "student_account": "",
     "student_password": "",
     "screenshot_interval": 5,

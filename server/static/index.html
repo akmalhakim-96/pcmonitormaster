@@ -186,8 +186,9 @@
             <label class="check"><input type="checkbox" name="telegram_alert_blocked_apps"> Alert Telegram bila program disekat dibuka</label>
             <label class="check"><input type="checkbox" name="block_admins"> Sekat juga akaun Administrator (guna Full Access untuk bebaskan)</label>
             <label class="check"><input type="checkbox" name="hide_admin_accounts"> Sorok akaun Administrator dari skrin log masuk (dipaparkan semula semasa Full Access)</label>
-            <label class="field">Log masuk automatik ke akaun pelajar: nama akaun
-              <input type="text" name="student_account" placeholder="contoh: Pelajar (kosongkan untuk tidak guna)" autocomplete="off">
+            <label class="check"><input type="checkbox" name="auto_login"> Log masuk automatik ke akaun pelajar (setiap PC cari akaun pelajarnya sendiri)</label>
+            <label class="field">Nama akaun pelajar (pilihan, biasanya biarkan kosong)
+              <input type="text" name="student_account" placeholder="hanya jika satu PC ada banyak akaun pelajar" autocomplete="off">
             </label>
             <label class="field">Password akaun pelajar (kosongkan jika tiada password)
               <input type="password" name="student_password" autocomplete="new-password">
