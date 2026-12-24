@@ -494,6 +494,7 @@ const qrImg = (text) => `<div class="qr"><img alt="Kod QR" src="/api/qr.svg?text
 
 function renderNet() {
   const sys = S.system || {};
+  if (sys.version) $("#appVersion").textContent = `· versi ${sys.version}`;
   const btn = $("#phoneBtn");
   if (!btn || !sys.lan_url) return;
   const online = !!sys.remote_url;

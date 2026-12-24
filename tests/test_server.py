@@ -304,3 +304,11 @@ def test_policy_status_and_blocked_site(client):
         assert pc["policy_status"]["browsers"]["Chrome"]["blocked"] == 12 and pc["policy_status"]["admin_user"]
         kinds = [e["kind"] for e in client.get("/api/events?pc=PC16").json()]
         assert "blocked_site" in kinds
+
+
+def test_pages_bust_browser_cache(client):
+    r = client.get("/")
+    assert r.headers["cache-control"] == "no-store"
+    assert '/static/app.js?v=' in r.text and '/static/style.css?v=' in r.text
+    assert '/static/style.css?v=' in client.get("/pasang").text
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"

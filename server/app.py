@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config as C
@@ -1381,13 +1381,27 @@ def create_app(
     # ---------- fail statik ----------
     nocache = {"Cache-Control": "no-cache"}
 
+    def asset_tag() -> str:
+        """Tanda versi untuk fail statik supaya browser tidak guna salinan lama selepas kemas kini."""
+        if VERSION != "dev":
+            return VERSION
+        newest = max((f.stat().st_mtime for f in C.STATIC_DIR.glob("*.*")), default=0)
+        return f"dev{int(newest)}"
+
+    def page(name: str) -> HTMLResponse:
+        tag = asset_tag()
+        html = (C.STATIC_DIR / name).read_text(encoding="utf-8")
+        for asset in ("/static/app.js", "/static/style.css"):
+            html = html.replace(f'"{asset}"', f'"{asset}?v={tag}"')
+        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
     @app.get("/")
     async def index():
-        return FileResponse(C.STATIC_DIR / "index.html", headers=nocache)
+        return page("index.html")
 
     @app.get("/pasang")
     async def pasang():
-        return FileResponse(C.STATIC_DIR / "pasang.html", headers=nocache)
+        return page("pasang.html")
 
     @app.get("/sw.js")
     async def service_worker():
@@ -1396,6 +1410,14 @@ def create_app(
     @app.get("/healthz")
     async def health():
         return JSONResponse({"ok": True, "app": "pcmm", "version": VERSION})
+
+    @app.middleware("http")
+    async def revalidate_static(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            # sentiasa semak dengan server (ETag) supaya kemas kini terus kelihatan
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     app.mount("/static", StaticFiles(directory=C.STATIC_DIR), name="static")
     return app

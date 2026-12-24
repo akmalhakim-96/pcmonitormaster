@@ -1,5 +1,5 @@
 // Service worker ringkas: membolehkan "Add to Home Screen" dan notifikasi.
-const CACHE = "pcmm-v2";
+const CACHE = "pcmm-v3";
 const SHELL = ["/", "/static/style.css", "/static/app.js", "/static/icon.svg", "/static/manifest.json"];
 
 self.addEventListener("install", (e) => {
