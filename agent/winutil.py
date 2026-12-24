@@ -69,6 +69,28 @@ def _delete_value(key: Any, name: str) -> None:
         pass
 
 
+CHROME_EXE = [r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+              r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"]
+EDGE_EXE = [r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+            r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"]
+
+
+def browser_policy_counts() -> dict[str, dict[str, Any]]:
+    """Bilangan laman dalam URLBlocklist yang benar-benar ada dalam registry, bagi setiap pelayar."""
+    out: dict[str, dict[str, Any]] = {}
+    for name, base, exes in (("Chrome", r"SOFTWARE\Policies\Google\Chrome", CHROME_EXE),
+                             ("Edge", r"SOFTWARE\Policies\Microsoft\Edge", EDGE_EXE)):
+        count = 0
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base + r"\URLBlocklist") as key:
+                count = winreg.QueryInfoKey(key)[1]
+        except FileNotFoundError:
+            count = 0
+        installed = any(os.path.isfile(os.path.expandvars(e)) for e in exes)
+        out[name] = {"blocked": count, "installed": installed}
+    return out
+
+
 def set_task_manager_disabled(user_sid: str, disabled: bool) -> None:
     """Sekat Task Manager untuk pelajar supaya tidak boleh tutup agent UI."""
     path = user_sid + r"\Software\Microsoft\Windows\CurrentVersion\Policies\System"

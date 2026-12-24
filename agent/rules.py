@@ -147,3 +147,27 @@ def sha256_file(path: str, chunk: int = 1 << 20) -> str:
                 break
             h.update(data)
     return h.hexdigest()
+
+
+BROWSER_SUFFIXES = (" - google chrome", " - microsoft edge", " - microsoft\u200b edge")
+
+
+def title_blocked(title: str, labels: list[str]) -> str | None:
+    """Kesan tab pelayar yang memaparkan laman disekat melalui tajuk tetingkap.
+
+    Contoh: "Video - YouTube - Google Chrome" -> "youtube". Tajuk dipecah ikut " - " / " | ";
+    padanan mesti satu bahagian penuh (supaya "cara sekat youtube - Carian Google" tidak terkena).
+    """
+    t = title.strip().lower()
+    for suf in BROWSER_SUFFIXES:
+        if suf in t:
+            t = t[: t.rindex(suf)]
+            break
+    else:
+        return None
+    # Edge menambah nama profil: "... - Personal" (bahagian lain tidak menjejaskan padanan)
+    parts = {x.strip() for chunk in t.split(" - ") for x in chunk.split(" | ")}
+    for lab in labels:
+        if lab in parts:
+            return lab
+    return None

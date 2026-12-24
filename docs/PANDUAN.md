@@ -93,7 +93,9 @@ Untuk sekatan seluruh WiFi, termasuk phone pelajar, gunakan **NextDNS** (percuma
 | Log keluar / Restart / Tutup PC | Satu PC: butang dalam butiran PC. Semua: **⏻ Kuasa** di tab Makmal. Telegram: `/restart`, `/tutup` |
 | Hantar link ke semua PC | Tab **Link**: paste link dan tekan **Hantar**. Atau di phone: **Share** link ke app **PC Monitor** |
 | Hantar link ke beberapa PC | **☑️ Pilih PC**, tekan PC yang dikehendaki, kemudian **🔗 Hantar Link** |
-| Kunci skrin semua pelajar | **🔒 Kunci Skrin** |
+| Susun PC ikut makmal | Tab Makmal → **＋ Folder baharu**, seret PC ke folder. Butang besar dalam folder hanya untuk PC di dalamnya |
+| Hidupkan / tutup semua PC | **⚡ Hidupkan semua** / **⏻ Tutup semua** (Hidupkan perlu *Wake on LAN* = Enabled dalam BIOS & kabel LAN) |
+| Kunci skrin semua pelajar | **🔒 Kunci semua** (satu tekan) |
 | Matikan semua sekatan | Suis **Full Access** di atas (semua PC), atau dalam butiran satu PC |
 | Luluskan install | Telegram: **✅ Proceed / ❌ Tolak**, atau tab **Install** |
 | Tambah laman/game disekat | **Tetapan**, kemudian **Simpan** (berkuat kuasa serta-merta) |

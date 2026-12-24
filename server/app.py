@@ -25,6 +25,7 @@ from .network import Tunnel, find_cloudflared, start_discovery
 from .policy import build_policy, normalize_url
 from .store import Store
 from .telegram_bot import TelegramBot, esc
+from .wol import broadcast_targets, normalize_mac, send_wake
 from .updater import DEFAULT_UPDATE_URL, Updater, is_newer, read_bundle_info
 
 try:
@@ -72,7 +73,7 @@ class Hub:
                 "name": name, "service_online": False, "ui_online": False,
                 "user": None, "active_window": None, "active_process": None,
                 "apps": [], "last_seen": None, "locked": False, "ip": None,
-                "is_admin": False, "version": None,
+                "is_admin": False, "version": None, "macs": [],
             }
         return self.pcs[name]
 
@@ -459,6 +460,40 @@ def create_app(
     store = Store(db_path)
     hub = Hub(store, None)
     updater = Updater(VERSION, cfg.get("update_url") or DEFAULT_UPDATE_URL, data_dir / "updates")
+    for _name, _data in store.known_pcs().items():  # PC offline tetap dipaparkan (dan boleh dihidupkan)
+        hub.pc(_name).update({k: _data[k] for k in ("macs", "ip", "version", "user", "last_seen") if k in _data})
+
+    def persist_pc(name: str) -> None:
+        info = hub.pc(name)
+        store.save_pc(name, {k: info.get(k) for k in ("macs", "ip", "version", "user", "last_seen")})
+
+    def groups_view() -> list[dict[str, Any]]:
+        return store.get_groups()
+
+    async def broadcast_groups() -> None:
+        await hub.broadcast({"type": "groups", "groups": groups_view()})
+
+    async def wake(names: list[str]) -> dict[str, Any]:
+        """Hantar Wake-on-LAN dari PC guru, dan minta PC pelajar yang online ulang siaran (rangkaian lain)."""
+        macs: list[str] = []
+        ips: list[str | None] = []
+        woken, no_mac = [], []
+        for n in names:
+            info = hub.pc(n)
+            pc_macs = [m for m in (normalize_mac(x) for x in info.get("macs") or []) if m]
+            if not pc_macs:
+                no_mac.append(n)
+                continue
+            woken.append(n)
+            macs += pc_macs
+            ips.append(info.get("ip"))
+        if macs:
+            await asyncio.to_thread(send_wake, macs, broadcast_targets(ips))
+            relays = [n for n, p in hub.pcs.items() if p.get("service_online")][:5]
+            for r in relays:
+                await hub.send_agent(r, "service", {"type": "wake", "macs": macs})
+        await hub.event(None, "wake", {"count": len(woken), "no_mac": len(no_mac)})
+        return {"ok": True, "pcs": woken, "no_mac": no_mac}
     sessions: dict[str, float] = {}
     failures: dict[str, list[float]] = {}
     net: dict[str, Any] = {"tunnel": None, "discovery": None}
@@ -725,6 +760,7 @@ def create_app(
             "links": store.recent_links(),
             "thumbs": dict(hub.thumbs),
             "system": system_info(),
+            "groups": groups_view(),
         }
 
     @app.get("/api/events")
@@ -794,6 +830,64 @@ def create_app(
             raise HTTPException(409, text)
         return {"ok": True, "message": text}
 
+    @app.post("/api/wake")
+    async def wake_api(request: Request):
+        require_login(request)
+        body = await request.json()
+        return await wake(hub.resolve_targets(body.get("targets", "*")))
+
+    @app.post("/api/groups")
+    async def group_create(request: Request):
+        require_login(request)
+        name = str((await request.json()).get("name", "")).strip()[:60]
+        if not name:
+            raise HTTPException(400, "Nama folder kosong")
+        groups = groups_view()
+        group = {"id": uuid.uuid4().hex[:8], "name": name, "pcs": []}
+        groups.append(group)
+        store.save_groups(groups)
+        await broadcast_groups()
+        return group
+
+    @app.post("/api/groups/move")
+    async def group_move(request: Request):
+        require_login(request)
+        body = await request.json()
+        pcs = [str(x) for x in (body.get("pcs") or [])][:500]
+        target = body.get("group")
+        groups = groups_view()
+        if target is not None and not any(g["id"] == target for g in groups):
+            raise HTTPException(404, "Folder tidak dijumpai")
+        for g in groups:  # satu PC hanya dalam satu folder
+            g["pcs"] = [x for x in g["pcs"] if x not in pcs]
+            if g["id"] == target:
+                g["pcs"] += [x for x in pcs if x in hub.pcs]
+        store.save_groups(groups)
+        await broadcast_groups()
+        return {"ok": True, "groups": groups}
+
+    @app.post("/api/groups/{gid}")
+    async def group_rename(gid: str, request: Request):
+        require_login(request)
+        name = str((await request.json()).get("name", "")).strip()[:60]
+        groups = groups_view()
+        for g in groups:
+            if g["id"] == gid:
+                if name:
+                    g["name"] = name
+                store.save_groups(groups)
+                await broadcast_groups()
+                return g
+        raise HTTPException(404, "Folder tidak dijumpai")
+
+    @app.post("/api/groups/{gid}/delete")
+    async def group_delete(gid: str, request: Request):
+        require_login(request)
+        groups = [g for g in groups_view() if g["id"] != gid]
+        store.save_groups(groups)
+        await broadcast_groups()
+        return {"ok": True}
+
     @app.post("/api/power")
     async def power(request: Request):
         require_login(request)
@@ -826,6 +920,8 @@ def create_app(
             raise HTTPException(409, "PC masih online")
         hub.pcs.pop(name, None)
         hub.thumbs.pop(name, None)
+        store.forget_pc(name)
+        await broadcast_groups()
         await hub.broadcast({"type": "pc_removed", "name": name})
         return {"ok": True}
 
@@ -1119,6 +1215,7 @@ def create_app(
                     hub.waiting.pop(name, None)
                 if not (info["service_online"] or info["ui_online"]):
                     await hub.event(name, "offline", {})
+                    persist_pc(name)
                 await hub.pc_changed(name)
 
     async def handle_agent_msg(name: str, role: str, msg: dict[str, Any]) -> None:
@@ -1129,6 +1226,11 @@ def create_app(
                 if key in msg:
                     info[key] = msg[key]
             await hub.pc_changed(name)
+            if role == "service":
+                macs = [m for m in (normalize_mac(x) for x in (msg.get("macs") or [])[:8]) if m]
+                if macs:
+                    info["macs"] = macs
+                persist_pc(name)
             if role == "service" and store.get_settings()["auto_update"]:
                 if await offer_agent_update(name):
                     await hub.event(name, "agent_update", {"version": read_bundle_info(downloads).get("version")})
@@ -1150,6 +1252,13 @@ def create_app(
                 if not shot["hi"]:
                     hub.thumbs[name] = shot
                 await hub.broadcast({"type": "screenshot", **shot})
+        elif kind == "policy_status":
+            info["policy_status"] = {k: msg.get(k) for k in ("full_access", "expected", "browsers", "error", "admin_user")}
+            await hub.pc_changed(name)
+        elif kind == "blocked_site":
+            site = str(msg.get("name", "?"))[:60]
+            await hub.event(name, "blocked_site", {"name": site, "title": str(msg.get("title", ""))[:200]})
+            await hub.alert_blocked_app(name, site)
         elif kind == "blocked_app":
             app_name = str(msg.get("name", "?"))[:100]
             await hub.event(name, "blocked_app", {"name": app_name})
@@ -1200,6 +1309,7 @@ def create_app(
                 "/lock - kunci skrin semua PC\n"
                 "/unlock - buka kunci skrin\n"
                 "/pending - permohonan install menunggu\n"
+                "/hidup - hidupkan semua PC (Wake-on-LAN)\n"
                 "/restart - restart semua PC\n"
                 "/tutup - tutup semua PC\n"
                 "/web - link dashboard"
@@ -1240,6 +1350,10 @@ def create_app(
         if cmd in ("/lock", "/unlock"):
             names = await hub.lock("*", cmd == "/lock")
             return f"{'🔒 Dikunci' if cmd == '/lock' else '🔓 Dibuka'}: {len(names)} PC"
+        if cmd in ("/hidup", "/wake"):
+            r = await wake(hub.resolve_targets("*"))
+            extra = f" ({len(r['no_mac'])} PC belum pernah bersambung)" if r["no_mac"] else ""
+            return f"⚡ Isyarat hidupkan dihantar ke {len(r['pcs'])} PC{extra}."
         if cmd in ("/restart", "/tutup", "/shutdown"):
             action = "restart" if cmd == "/restart" else "shutdown"
             if hub.telegram:

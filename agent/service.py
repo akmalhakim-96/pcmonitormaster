@@ -15,6 +15,7 @@ import logging
 import ntpath
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -24,7 +25,7 @@ from typing import Any
 
 import psutil
 
-from . import rules, winutil
+from . import rules, winutil, wol
 from .link import Link
 
 log = logging.getLogger("pcmm.service")
@@ -63,17 +64,33 @@ class ServiceAgent:
     def apply_policy(self) -> None:
         if not self.policy:
             return
+        self.policy_error = None
         try:
             winutil.apply_browser_policies(rules.browser_policies(self.policy))
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            self.policy_error = str(exc)[:200]
             log.exception("Gagal tulis polisi pelayar")
         self.taskmgr_user = None  # paksa semak semula Task Manager
+
+    def policy_status(self) -> dict[str, Any]:
+        """Semak semula registry: adakah sekatan web benar-benar tertulis untuk Chrome & Edge?"""
+        status: dict[str, Any] = {"type": "policy_status", "full_access": bool(self.policy.get("full_access")),
+                                  "expected": len(self.policy.get("blocked_sites", [])),
+                                  "error": getattr(self, "policy_error", None)}
+        try:
+            status["browsers"] = winutil.browser_policy_counts()
+        except Exception as exc:  # noqa: BLE001
+            status["error"] = status["error"] or str(exc)[:200]
+        session = winutil.active_session()
+        user = winutil.session_user(session)
+        status["admin_user"] = bool(user and self._is_admin(user))
+        return status
 
     async def on_connect(self) -> None:
         session = winutil.active_session()
         user = winutil.session_user(session)
         await self.link.send({
-            "type": "hello", "version": VERSION, "user": user,
+            "type": "hello", "version": VERSION, "user": user, "macs": local_macs(),
             "is_admin": bool(user and self._is_admin(user)),
         })
 
@@ -86,6 +103,11 @@ class ServiceAgent:
                 self.policy_file.write_text(json.dumps(msg), encoding="utf-8")
                 await asyncio.to_thread(self.apply_policy)
                 log.info("Polisi dikemas kini (full_access=%s)", msg.get("full_access"))
+            await self.link.send(await asyncio.to_thread(self.policy_status))
+        elif kind == "wake":
+            # ulang siaran Wake-on-LAN dari rangkaian PC ini (membantu jika PC guru di rangkaian lain)
+            macs = [str(m) for m in (msg.get("macs") or [])][:500]
+            await asyncio.to_thread(wol.send_wake, macs, wol.broadcast_targets(_local_ipv4()))
         elif kind == "update":
             ok, text = await asyncio.to_thread(self.self_update, msg)
             await self.link.send({"type": "action_result", "action": "update", "ok": ok, "msg": text})
@@ -117,7 +139,7 @@ class ServiceAgent:
         out: list[dict[str, Any]] = []
         session = winutil.active_session()
         user = winutil.session_user(session)
-        if not user or self._is_admin(user):
+        if not user or (self._is_admin(user) and not self.policy.get("enforce_admins")):
             self.seen_pids.clear()
             return out
         self._ensure_taskmgr(session, user)
@@ -339,6 +361,33 @@ class ServiceAgent:
     async def run(self) -> None:
         await asyncio.to_thread(self.apply_policy)
         await asyncio.gather(self.link.run(), self.enforce_loop(), self.ui_watchdog())
+
+
+def _local_ipv4() -> list[str]:
+    out = []
+    for addrs in psutil.net_if_addrs().values():
+        for a in addrs:
+            if a.family == socket.AF_INET and not a.address.startswith(("127.", "169.254.")):
+                out.append(a.address)
+    return out
+
+
+def local_macs() -> list[str]:
+    """Alamat MAC kad rangkaian yang aktif (untuk Wake-on-LAN)."""
+    stats = psutil.net_if_stats()
+    macs = []
+    for name, addrs in psutil.net_if_addrs().items():
+        st = stats.get(name)
+        if not (st and st.isup):
+            continue
+        has_ip = any(a.family == socket.AF_INET and not a.address.startswith(("127.", "169.254."))
+                     for a in addrs)
+        for a in addrs:
+            if has_ip and a.family == psutil.AF_LINK:
+                m = wol.normalize_mac(a.address)
+                if m and m not in macs:
+                    macs.append(m)
+    return macs
 
 
 def _cmdline(p: psutil.Process) -> list[str]:

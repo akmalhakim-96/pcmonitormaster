@@ -9,6 +9,8 @@ const S = {
   requests: [],
   links: [],
   system: {},
+  groups: [],
+  folder: (() => { try { return localStorage.getItem("pcmm_folder") || "all"; } catch { return "all"; } })(),
   selecting: false,
   selected: new Set(),
   focusPc: null,
@@ -45,11 +47,13 @@ const EVENT_LABELS = {
   app_killed: ["❌", "Aplikasi ditutup"],
   action_result: ["ℹ️", "Keputusan arahan"],
   registered: ["➕", "PC didaftarkan"],
+  wake: ["⚡", "Hidupkan PC"],
+  blocked_site: ["⛔", "Laman disekat ditutup"],
   agent_update: ["⬆️", "Kemas kini PC pelajar"],
   server_update: ["⬆️", "Kemas kini PC guru"],
   domain_set: ["🔗", "Domain sendiri disimpan"],
 };
-const ALERT_KINDS = new Set(["blocked_app", "install_request", "uac_blocked", "install_failed"]);
+const ALERT_KINDS = new Set(["blocked_app", "blocked_site", "install_request", "uac_blocked", "install_failed"]);
 
 // ================= Utiliti =================
 async function api(path, body) {
@@ -85,6 +89,7 @@ function eventText(ev) {
   switch (ev.kind) {
     case "window": return d.title;
     case "blocked_app": return d.name;
+    case "blocked_site": return d.title || d.name;
     case "install_request": case "install_approved": case "install_denied":
     case "install_started": return d.name + (d.by ? ` (oleh ${d.by})` : "");
     case "install_failed": return `${d.name}: ${d.msg || ""}`;
@@ -95,6 +100,7 @@ function eventText(ev) {
     case "agent_log": return d.msg;
     case "power": return `${d.action} → ${d.targets}`;
     case "app_killed": return d.name;
+    case "wake": return `${d.count} PC` + (d.no_mac ? ` (${d.no_mac} belum boleh)` : "");
     case "agent_update": return d.version ? `ke versi ${d.version}` : `${d.count} PC`;
     case "server_update": return `ke versi ${d.version}`;
     case "domain_set": return d.url;
@@ -104,10 +110,14 @@ function eventText(ev) {
 }
 
 function targets() {
-  return S.selecting && S.selected.size ? [...S.selected] : "*";
+  if (S.selecting && S.selected.size) return [...S.selected];
+  return S.folder === "all" ? "*" : visiblePcs().map((p) => p.name);
 }
 function targetLabel() {
-  return S.selecting && S.selected.size ? `${S.selected.size} PC dipilih` : "SEMUA PC";
+  if (S.selecting && S.selected.size) return `${S.selected.size} PC dipilih`;
+  const g = S.groups.find((x) => x.id === S.folder);
+  if (g) return `semua PC dalam "${g.name}"`;
+  return S.folder === "none" ? "semua PC yang belum dalam folder" : "SEMUA PC";
 }
 
 // ================= Log masuk =================
@@ -148,6 +158,7 @@ async function start() {
   S.requests = st.install_requests;
   S.links = st.links;
   S.system = st.system;
+  S.groups = st.groups || [];
   renderAll();
   connectWs();
 }
@@ -233,6 +244,12 @@ function onMessage(m) {
     case "system":
       setSystem(m.system);
       break;
+    case "groups":
+      S.groups = m.groups;
+      renderFolders();
+      renderGrid();
+      if (S.focusPc) renderDialogInfo();
+      break;
   }
 }
 
@@ -261,7 +278,7 @@ function renderCounts() {
   const pcs = [...S.pcs.values()];
   $("#onlineCount").textContent = pcs.filter((p) => p.online).length;
   $("#totalCount").textContent = pcs.length;
-  $("#emptyLab").classList.toggle("hidden", pcs.length > 0);
+
   const sel = $("#linkTarget");
   const current = sel.value;
   sel.innerHTML = `<option value="*">Semua PC</option>` +
@@ -301,9 +318,16 @@ function renderGrid() {
   const grid = $("#grid");
   grid.classList.toggle("selecting", S.selecting);
   grid.innerHTML = "";
-  for (const p of S.pcs.values()) {
+  for (const p of visiblePcs()) {
     const el = document.createElement("div");
     el.dataset.name = p.name;
+    el.draggable = true;
+    el.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("text/x-pcmm-pc", p.name);
+      e.dataTransfer.effectAllowed = "move";
+      el.classList.add("dragging");
+    });
+    el.addEventListener("dragend", () => el.classList.remove("dragging"));
     el.className = "pc" + (p.online ? "" : " offline") + (S.selected.has(p.name) ? " selected" : "");
     el.innerHTML = pcHtml(p);
     el.addEventListener("click", () => {
@@ -318,12 +342,19 @@ function renderGrid() {
     grid.appendChild(el);
   }
   renderCounts();
+  if ($("#folders")) renderFolders();
+  $("#emptyLab").textContent = S.pcs.size
+    ? "Folder ini kosong. Seret kad PC ke folder ini, atau guna ☑️ Pilih PC → 📁 Pindah ke folder."
+    : "Belum ada PC pelajar bersambung. Pasang agent di PC pelajar (lihat panduan).";
+  $("#emptyLab").classList.toggle("hidden", visiblePcs().length > 0);
 }
 
 function updateSelInfo() {
   const info = $("#selInfo");
   info.classList.toggle("hidden", !S.selecting);
   info.textContent = S.selected.size ? `${S.selected.size} PC dipilih` : "Tekan PC untuk pilih";
+  $("#moveBtn").classList.toggle("hidden", !S.selecting);
+  if ($("#folders")) updateActionLabels();
 }
 
 function renderRequests() {
@@ -408,7 +439,7 @@ function renderSettingsForm() {
   for (const key of ["blocked_sites", "allowed_sites", "blocked_apps"]) {
     f.elements[key].value = (S.settings[key] || []).join("\n");
   }
-  for (const key of ["block_installs", "safe_search", "telegram_alert_blocked_apps"]) {
+  for (const key of ["block_installs", "safe_search", "telegram_alert_blocked_apps", "block_admins", "block_other_browsers"]) {
     f.elements[key].checked = !!S.settings[key];
   }
   f.elements.screenshot_interval.value = S.settings.screenshot_interval;
@@ -432,6 +463,8 @@ $("#settingsForm").addEventListener("submit", async (e) => {
       block_installs: f.elements.block_installs.checked,
       safe_search: f.elements.safe_search.checked,
       telegram_alert_blocked_apps: f.elements.telegram_alert_blocked_apps.checked,
+      block_admins: f.elements.block_admins.checked,
+      block_other_browsers: f.elements.block_other_browsers.checked,
       screenshot_interval: Number(f.elements.screenshot_interval.value) || 5,
     });
     renderSettingsForm();
@@ -733,6 +766,169 @@ $("#setupForm").addEventListener("submit", async (e) => {
   } catch (err) { $("#setupError").textContent = err.message; }
 });
 
+// ================= Folder (kumpulan PC) =================
+function currentGroup() {
+  return S.groups.find((g) => g.id === S.folder) || null;
+}
+
+function groupOf(name) {
+  return S.groups.find((g) => g.pcs.includes(name)) || null;
+}
+
+function visiblePcs() {
+  const all = [...S.pcs.values()];
+  if (S.folder === "all") return all;
+  if (S.folder === "none") return all.filter((p) => !groupOf(p.name));
+  const g = currentGroup();
+  return g ? all.filter((p) => g.pcs.includes(p.name)) : all;
+}
+
+function setFolder(id) {
+  S.folder = id;
+  try { localStorage.setItem("pcmm_folder", id); } catch {}
+  S.selected.clear();
+  renderFolders();
+  renderGrid();
+  updateSelInfo();
+}
+
+function renderFolders() {
+  if (S.folder !== "all" && S.folder !== "none" && !currentGroup()) S.folder = "all";
+  const all = [...S.pcs.values()];
+  const onl = (list) => list.filter((p) => p.online).length;
+  const chip = (id, label, list) =>
+    `<button class="folder ${S.folder === id ? "active" : ""}" data-folder="${esc(id)}">${label}
+       <span class="cnt">${onl(list)}/${list.length}</span></button>`;
+  let html = chip("all", "🖥 Semua PC", all);
+  for (const g of S.groups) {
+    html += chip(g.id, `📁 ${esc(g.name)}`, all.filter((p) => g.pcs.includes(p.name)));
+  }
+  if (S.groups.length) html += chip("none", "📂 Belum dalam folder", all.filter((p) => !groupOf(p.name)));
+  html += `<button class="folder add" data-folder-add>＋ Folder baharu</button>`;
+  $("#folders").innerHTML = html;
+
+  const g = currentGroup();
+  $("#folderTitle").textContent = g ? `📁 ${g.name}` : S.folder === "none" ? "📂 Belum dalam folder" : "🖥 Semua PC";
+  const vis = visiblePcs();
+  $("#folderCount").textContent = `${onl(vis)} online daripada ${vis.length} PC`;
+  $("#folderRename").classList.toggle("hidden", !g);
+  $("#folderDelete").classList.toggle("hidden", !g);
+  updateActionLabels();
+}
+
+function updateActionLabels() {
+  const sel = S.selecting && S.selected.size;
+  const words = sel
+    ? { link: `Hantar link (${sel})`, wake: `Hidupkan (${sel})`, shutdown: `Tutup (${sel})`,
+        lock: `Kunci (${sel})`, unlock: `Buka kunci (${sel})` }
+    : { link: "Hantar link semua", wake: "Hidupkan semua", shutdown: "Tutup semua",
+        lock: "Kunci semua", unlock: "Buka kunci semua" };
+  $$("[data-label]").forEach((el) => { el.textContent = words[el.dataset.label]; });
+}
+
+async function movePcs(pcs, group) {
+  if (!pcs.length) return;
+  try {
+    const r = await api("/api/groups/move", { pcs, group });
+    S.groups = r.groups;
+    const g = S.groups.find((x) => x.id === group);
+    toast(g ? `📁 ${pcs.length} PC dipindah ke "${g.name}"` : `📂 ${pcs.length} PC dikeluarkan dari folder`);
+    renderFolders();
+    renderGrid();
+  } catch (err) { toast(err.message); }
+}
+
+async function createFolder() {
+  const name = prompt("Nama folder baharu (contoh: Makmal Komputer 1):");
+  if (!name || !name.trim()) return;
+  try {
+    const g = await api("/api/groups", { name: name.trim() });
+    S.groups.push(g);
+    const chosen = S.selecting && S.selected.size ? [...S.selected] : [];
+    setFolder(g.id);
+    if (chosen.length) await movePcs(chosen, g.id);
+    else toast(`📁 Folder "${g.name}" dicipta. Seret PC ke dalamnya.`);
+  } catch (err) { toast(err.message); }
+}
+
+$("#folders").addEventListener("click", (e) => {
+  if (e.target.closest("[data-folder-add]")) { createFolder(); return; }
+  const b = e.target.closest("[data-folder]");
+  if (b) setFolder(b.dataset.folder);
+});
+
+// seret & lepas (PC guru / laptop)
+$("#folders").addEventListener("dragover", (e) => {
+  const b = e.target.closest("[data-folder]");
+  if (!b) return;
+  e.preventDefault();
+  $$(".folder.drop").forEach((x) => x !== b && x.classList.remove("drop"));
+  b.classList.add("drop");
+});
+$("#folders").addEventListener("dragleave", (e) => e.target.closest("[data-folder]")?.classList.remove("drop"));
+$("#folders").addEventListener("drop", (e) => {
+  const b = e.target.closest("[data-folder]");
+  $$(".folder.drop").forEach((x) => x.classList.remove("drop"));
+  if (!b) return;
+  e.preventDefault();
+  const name = e.dataTransfer.getData("text/x-pcmm-pc");
+  if (!name) return;
+  const pcs = S.selecting && S.selected.has(name) ? [...S.selected] : [name];
+  const id = b.dataset.folder;
+  movePcs(pcs, id === "all" || id === "none" ? null : id);
+});
+
+$("#folderRename").addEventListener("click", async () => {
+  const g = currentGroup();
+  const name = g && prompt("Nama baharu folder:", g.name);
+  if (!name || !name.trim()) return;
+  try { await api(`/api/groups/${g.id}`, { name: name.trim() }); g.name = name.trim(); renderFolders(); }
+  catch (err) { toast(err.message); }
+});
+$("#folderDelete").addEventListener("click", async () => {
+  const g = currentGroup();
+  if (!g || !confirm(`Padam folder "${g.name}"? PC di dalamnya TIDAK dipadam, cuma dikeluarkan dari folder.`)) return;
+  try {
+    await api(`/api/groups/${g.id}/delete`, {});
+    S.groups = S.groups.filter((x) => x.id !== g.id);
+    setFolder("all");
+  } catch (err) { toast(err.message); }
+});
+
+// pindah ke folder (phone / beberapa PC sekali gus)
+const moveDlg = $("#moveDialog");
+function openMoveDialog(pcs) {
+  moveDlg.dataset.pcs = JSON.stringify(pcs);
+  $("#moveInfo").textContent = `${pcs.length} PC: ${pcs.slice(0, 6).join(", ")}${pcs.length > 6 ? "…" : ""}`;
+  $("#moveList").innerHTML =
+    S.groups.map((g) => `<button class="btn" data-move="${esc(g.id)}">📁 ${esc(g.name)}</button>`).join("") +
+    `<button class="btn" data-move="__new">＋ Folder baharu…</button>` +
+    (S.groups.length ? `<button class="btn" data-move="__none">📂 Keluarkan dari folder</button>` : "");
+  moveDlg.showModal();
+}
+$("#moveList").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-move]");
+  if (!b) return;
+  const pcs = JSON.parse(moveDlg.dataset.pcs || "[]");
+  moveDlg.close();
+  if (b.dataset.move === "__new") {
+    const name = prompt("Nama folder baharu:");
+    if (!name || !name.trim()) return;
+    try {
+      const g = await api("/api/groups", { name: name.trim() });
+      S.groups.push(g);
+      await movePcs(pcs, g.id);
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  await movePcs(pcs, b.dataset.move === "__none" ? null : b.dataset.move);
+});
+$("#moveCancel").addEventListener("click", () => moveDlg.close());
+$("#moveBtn").addEventListener("click", () => {
+  if (!S.selected.size) { toast("Pilih PC dahulu"); return; }
+  openMoveDialog([...S.selected]);
+});
+
 // ================= Tindakan =================
 async function sendLink(url, tg) {
   try {
@@ -747,14 +943,20 @@ async function doAction(action, tg, label) {
     if (url) await sendLink(url, tg);
   } else if (action === "lock" || action === "unlock") {
     let message = "";
-    if (action === "lock") {
-      message = prompt(`Kunci skrin ${label}. Mesej di skrin:`, "Sila pandang ke hadapan 👀");
-      if (message === null) return;
-    }
+    if (action === "lock") message = "Sila pandang ke hadapan 👀"; // satu tekan, terus kunci
     try {
       const r = await api("/api/lock", { targets: tg, on: action === "lock", message });
       toast(`${action === "lock" ? "🔒 Dikunci" : "🔓 Dibuka"}: ${r.pcs.length} PC`);
     } catch (err) { toast(err.message); }
+  } else if (action === "wake") {
+    try {
+      const r = await api("/api/wake", { targets: tg });
+      if (!r.pcs.length) toast("Tiada PC yang boleh dihidupkan (PC perlu bersambung sekurang-kurangnya sekali)");
+      else toast(`⚡ Isyarat hidupkan dihantar ke ${r.pcs.length} PC` +
+        (r.no_mac.length ? ` · ${r.no_mac.length} PC belum boleh` : ""));
+    } catch (err) { toast(err.message); }
+  } else if (action === "shutdown") {
+    await doPower("shutdown", tg, label);
   } else if (action === "power") {
     openPowerDialog(tg, label);
   } else if (action === "message") {
@@ -864,6 +1066,19 @@ function openPc(name) {
   sendFocus();
 }
 
+function policyStatusHtml(p) {
+  const st = p.policy_status;
+  if (!p.service_online) return `🌐 Sekatan web: <b style="color:var(--danger)">⚠️ servis agent tidak berjalan</b> (sekatan terakhir masih aktif jika pernah dipasang)`;
+  if (!st) return "🌐 Sekatan web: <span class='muted'>menunggu laporan…</span>";
+  if (st.full_access) return `🌐 Sekatan web: <b style="color:var(--warn)">dimatikan (Full Access)</b>`;
+  if (st.error) return `🌐 Sekatan web: <b style="color:var(--danger)">⚠️ gagal: ${esc(st.error)}</b>`;
+  const parts = Object.entries(st.browsers || {}).filter(([, b]) => b.installed)
+    .map(([n, b]) => `${n} ${b.blocked >= st.expected ? "✅" : "⚠️"} ${b.blocked}/${st.expected}`);
+  const ok = parts.length && Object.values(st.browsers || {}).every((b) => !b.installed || b.blocked >= st.expected);
+  return `🌐 Sekatan web: <b style="color:var(--${ok ? "ok" : "danger"})">${ok ? "aktif" : "tidak lengkap"}</b>
+    · ${parts.join(" · ") || "Chrome/Edge tidak dijumpai"}${st.admin_user ? " · <span class='muted'>pengguna Administrator</span>" : ""}`;
+}
+
 function renderDialogInfo() {
   const p = S.pcs.get(S.focusPc);
   if (!p) return;
@@ -875,9 +1090,20 @@ function renderDialogInfo() {
       ${p.full_access ? ` · <b style="color:var(--warn)">FULL ACCESS</b>` : ""}
       ${p.online && !p.service_online ? ` · <b style="color:var(--danger)">⚠️ Servis perlindungan tidak berjalan</b>` : ""}</div>
     <div>Sedang dibuka: <b>${esc(p.active_window || "-")}</b></div>
+    <div>${policyStatusHtml(p)}</div>
+    <div class="row" style="align-items:center">Folder:
+      <select id="dlgFolder" style="width:auto">
+        <option value="">— Tiada folder —</option>
+        ${S.groups.map((g) => `<option value="${esc(g.id)}" ${g.pcs.includes(p.name) ? "selected" : ""}>📁 ${esc(g.name)}</option>`).join("")}
+      </select></div>
     ${p.apps?.length ? `<div class="apps" title="Tekan ✕ untuk menutup aplikasi">${p.apps.map((a) =>
       `<span>${esc(a)}<button class="app-kill" data-kill="${esc(a)}" aria-label="Tutup ${esc(a)}">✕</button></span>`).join("")}</div>` : ""}`;
 }
+
+$("#dlgInfo").addEventListener("change", (e) => {
+  if (e.target.id === "dlgFolder") movePcs([S.focusPc], e.target.value || null);
+});
+$("#dlgWake").addEventListener("click", () => doAction("wake", [S.focusPc], S.focusPc));
 
 $("#dlgInfo").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-kill]");

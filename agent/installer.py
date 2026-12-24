@@ -74,6 +74,8 @@ def install(server_ws: str, agent_token: str, ui_token: str, pc_name: str, exe: 
         winreg.SetValueEx(key, "EnableLUA", 0, winreg.REG_DWORD, 1)
         winreg.SetValueEx(key, "ConsentPromptBehaviorUser", 0, winreg.REG_DWORD, 3)
 
+    enable_wake_on_lan()
+
     # Task Scheduler: SYSTEM, setiap kali PC hidup, mula semula jika ditutup
     exe_ps = exe.replace("'", "''")
     script = f"""
@@ -89,6 +91,27 @@ Start-ScheduledTask -TaskName '{TASK}'
     res = _ps(script)
     if res.returncode != 0:
         raise RuntimeError("Gagal daftar Task Scheduler: " + (res.stderr or res.stdout).strip()[:300])
+
+
+def enable_wake_on_lan() -> None:
+    """Benarkan PC dihidupkan dari jauh (Wake-on-LAN). BIOS juga perlu 'Wake on LAN' = Enabled."""
+    # Fast Startup menghalang Wake-on-LAN selepas Shut down pada banyak PC
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE,
+                                r"SYSTEM\CurrentControlSet\Control\Session Manager\Power",
+                                0, winreg.KEY_ALL_ACCESS) as key:
+            winreg.SetValueEx(key, "HiberbootEnabled", 0, winreg.REG_DWORD, 0)
+    except OSError as exc:
+        log.warning("Gagal matikan Fast Startup: %s", exc)
+    _ps("Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object { "
+        "Set-NetAdapterPowerManagement -Name $_.Name -WakeOnMagicPacket Enabled -ErrorAction SilentlyContinue; "
+        "Set-NetAdapterAdvancedProperty -Name $_.Name -RegistryKeyword '*WakeOnMagicPacket' "
+        "-RegistryValue 1 -ErrorAction SilentlyContinue; "
+        "Set-NetAdapterAdvancedProperty -Name $_.Name -DisplayName 'Wake on Magic Packet' "
+        "-DisplayValue 'Enabled' -ErrorAction SilentlyContinue }")
+    # benarkan kad rangkaian (bukan tetikus/papan kekunci) membangunkan PC
+    _ps("Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object { "
+        "powercfg /deviceenablewake $_.InterfaceDescription 2>$null }")
 
 
 def uninstall() -> None:

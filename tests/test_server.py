@@ -254,7 +254,7 @@ def test_settings_update_pushes_policy(client):
         client.post("/api/settings", json={"blocked_sites": ["  netflix.com ", ""], "blocked_apps": ["game.exe"]})
         policy = recv_until(svc, "policy")
         assert policy["blocked_sites"] == ["netflix.com"]
-        assert policy["blocked_apps"] == ["game.exe"]
+        assert policy["blocked_apps"][0] == "game.exe" and "firefox.exe" in policy["blocked_apps"]
 
 
 def test_lock_and_message(client):
@@ -289,3 +289,18 @@ def test_telegram_power_needs_confirmation(client):
         assert "1 PC" in text
         assert recv_until(svc, "power")["action"] == "shutdown"
     hub.telegram = None
+
+
+def test_policy_status_and_blocked_site(client):
+    login(client)
+    with agent(client, "PC16", "service") as svc, agent(client, "PC16", "ui") as ui:
+        svc.receive_json()
+        ui.receive_json()
+        svc.send_json({"type": "policy_status", "full_access": False, "expected": 12,
+                       "browsers": {"Chrome": {"blocked": 12, "installed": True}}, "error": None, "admin_user": True})
+        ui.send_json({"type": "blocked_site", "name": "youtube", "title": "Lagu - YouTube - Google Chrome"})
+        ui.send_json({"type": "log", "msg": "sync"})
+        pc = [p for p in client.get("/api/state").json()["pcs"] if p["name"] == "PC16"][0]
+        assert pc["policy_status"]["browsers"]["Chrome"]["blocked"] == 12 and pc["policy_status"]["admin_user"]
+        kinds = [e["kind"] for e in client.get("/api/events?pc=PC16").json()]
+        assert "blocked_site" in kinds

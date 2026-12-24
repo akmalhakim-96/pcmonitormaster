@@ -63,6 +63,8 @@ class UiAgent:
         self.capture_exec = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
         self.input_exec = ThreadPoolExecutor(max_workers=1, thread_name_prefix="input")
         self.controlled = False
+        self.policy: dict[str, Any] = {}
+        self.last_tab_close = 0.0
         self.control_win: tk.Toplevel | None = None
         self.loop: asyncio.AbstractEventLoop | None = None
         self.root: tk.Tk | None = None
@@ -75,7 +77,9 @@ class UiAgent:
 
     async def on_message(self, msg: dict[str, Any]) -> None:
         kind = msg.get("type")
-        if kind == "live":
+        if kind == "policy":
+            self.policy = msg
+        elif kind == "live":
             self.live_mode = msg.get("mode", "off")
             self.live_interval = max(1, int(msg.get("interval", 5) or 5))
             self.live_quality = msg.get("quality", "med") if msg.get("quality") in QUALITY else "med"
@@ -98,15 +102,28 @@ class UiAgent:
 
     async def send_status(self) -> None:
         title, proc = await asyncio.to_thread(foreground_window)
+        await self.close_blocked_tab(title, proc)
         apps = await asyncio.to_thread(visible_apps)
         await self.link.send({
             "type": "status", "user": self.user, "active_window": title,
             "active_process": proc, "apps": apps,
         })
 
+    async def close_blocked_tab(self, title: str, proc: str) -> None:
+        """Tab yang dibuka sebelum sekatan dikenakan: tutup (Ctrl+W) jika ia laman yang disekat."""
+        labels = self.policy.get("blocked_labels") or []
+        if not labels or self.controlled or proc.lower() not in ("chrome.exe", "msedge.exe"):
+            return
+        label = rules.title_blocked(title, labels)
+        if not label or time.monotonic() - self.last_tab_close < 2:
+            return
+        self.last_tab_close = time.monotonic()
+        self.input_exec.submit(_safe_input, {"t": "keys", "seq": ["ctrl", "w"]})
+        await self.link.send({"type": "blocked_site", "name": label, "title": title[:200]})
+
     async def status_loop(self) -> None:
         while True:
-            await asyncio.sleep(3)
+            await asyncio.sleep(2)
             try:
                 await self.send_status()
             except Exception:  # noqa: BLE001

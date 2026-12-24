@@ -88,10 +88,16 @@ class FakePc:
         self.cursor = (0.5, 0.5)
         self.typed = ""
         self.controlled = False
-        self.svc = Link(server, cfg["agent_token"], name, "service", self.on_svc)
+        self.svc = Link(server, cfg["agent_token"], name, "service", self.on_svc, self.svc_hello)
         self.ui = Link(server, cfg["ui_token"], name, "ui", self.on_ui, self.ui_hello)
 
     async def on_svc(self, msg):
+        if msg.get("type") == "policy":
+            n = len(msg.get("blocked_sites", []))
+            await self.svc.send({"type": "policy_status", "full_access": msg.get("full_access"), "expected": n,
+                                 "browsers": {"Chrome": {"blocked": n, "installed": True},
+                                              "Edge": {"blocked": n, "installed": True}},
+                                 "error": None, "admin_user": self.name == "PC07"})
         if msg.get("type") == "run_installer":
             await asyncio.sleep(1)
             await self.svc.send({"type": "install_result", "id": msg["id"], "ok": True, "msg": "ok"})
@@ -113,6 +119,11 @@ class FakePc:
                 self.typed = self.typed[:-1]
         elif msg.get("type") in ("open_url", "message", "lock"):
             print(f"[{self.name}] terima {msg}")
+
+    async def svc_hello(self):
+        num = int("".join(ch for ch in self.name if ch.isdigit()) or 0)
+        await self.svc.send({"type": "hello", "version": "dev", "user": self.user,
+                             "macs": [f"02-00-00-00-00-{num:02x}"]})
 
     async def ui_hello(self):
         await self.ui.send({"type": "hello", "user": self.user})

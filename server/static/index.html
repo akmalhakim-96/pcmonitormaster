@@ -75,16 +75,30 @@
     <main>
       <!-- Makmal -->
       <section id="tab-lab" class="tab active">
+        <div class="folders" id="folders" aria-label="Folder PC"></div>
+        <div class="folder-head">
+          <h2 id="folderTitle">🖥 Semua PC</h2>
+          <span id="folderCount" class="muted"></span>
+          <div class="spacer"></div>
+          <button class="btn small-btn hidden" id="folderRename">✏️ Tukar nama</button>
+          <button class="btn small-btn hidden" id="folderDelete">🗑 Padam folder</button>
+        </div>
+        <div class="big-actions">
+          <button class="act" data-action="link"><span>🔗</span><b data-label="link">Hantar link</b></button>
+          <button class="act act-ok" data-action="wake"><span>⚡</span><b data-label="wake">Hidupkan semua</b></button>
+          <button class="act act-danger" data-action="shutdown"><span>⏻</span><b data-label="shutdown">Tutup semua</b></button>
+          <button class="act" data-action="lock"><span>🔒</span><b data-label="lock">Kunci semua</b></button>
+          <button class="act" data-action="unlock"><span>🔓</span><b data-label="unlock">Buka kunci semua</b></button>
+        </div>
         <div class="toolbar">
           <button class="btn" id="selectMode">☑️ Pilih PC</button>
           <span id="selInfo" class="muted hidden"></span>
+          <button class="btn hidden" id="moveBtn">📁 Pindah ke folder</button>
           <div class="spacer"></div>
-          <button class="btn" data-action="link">🔗 Hantar Link</button>
-          <button class="btn" data-action="lock">🔒 Kunci Skrin</button>
-          <button class="btn" data-action="unlock">🔓 Buka Kunci</button>
           <button class="btn" data-action="message">💬 Mesej</button>
-          <button class="btn" data-action="power">⏻ Kuasa</button>
+          <button class="btn" data-action="power">🔄 Restart / Log keluar</button>
         </div>
+        <p class="muted small drag-hint">💡 Seret kad PC ke folder di atas untuk menyusun makmal. Di phone: <b>☑️ Pilih PC</b> → <b>📁 Pindah ke folder</b>.</p>
         <div id="grid" class="grid"></div>
         <p id="emptyLab" class="empty hidden">Belum ada PC pelajar bersambung. Pasang agent di PC pelajar (lihat panduan).</p>
       </section>
@@ -170,6 +184,8 @@
             <label class="check"><input type="checkbox" name="block_installs"> Sekat install, perlu kebenaran cikgu</label>
             <label class="check"><input type="checkbox" name="safe_search"> Paksa SafeSearch Google &amp; YouTube Restricted</label>
             <label class="check"><input type="checkbox" name="telegram_alert_blocked_apps"> Alert Telegram bila program disekat dibuka</label>
+            <label class="check"><input type="checkbox" name="block_admins"> Sekat juga akaun Administrator (guna Full Access untuk bebaskan)</label>
+            <label class="check"><input type="checkbox" name="block_other_browsers"> Tutup pelayar lain (Firefox, Opera, Brave, Vivaldi…) – hanya Chrome &amp; Edge dibenarkan</label>
             <label class="field">Kekerapan gambar skrin (saat)
               <input type="number" name="screenshot_interval" min="2" max="60">
             </label>
@@ -235,6 +251,7 @@
       <button class="btn" data-pc-action="unlock">🔓 Buka</button>
       <button class="btn" data-pc-action="message">💬 Mesej</button>
       <span class="spacer"></span>
+      <button class="btn" id="dlgWake">⚡ Hidupkan</button>
       <button class="btn" data-pc-power="logoff">🚪 Log keluar</button>
       <button class="btn" data-pc-power="restart">🔄 Restart</button>
       <button class="btn danger" data-pc-power="shutdown">⏻ Tutup PC</button>
@@ -248,6 +265,14 @@
     <h3>📱 Buka dashboard di phone</h3>
     <div id="netBox"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="netClose">Tutup</button></div>
+  </dialog>
+
+  <!-- ===== Pindah ke folder ===== -->
+  <dialog id="moveDialog" class="small-dialog">
+    <h3>📁 Pindah ke folder</h3>
+    <p id="moveInfo" class="muted"></p>
+    <div id="moveList" class="power-grid"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="moveCancel">Batal</button></div>
   </dialog>
 
   <!-- ===== Kuasa (beberapa PC) ===== -->

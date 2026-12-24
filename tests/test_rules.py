@@ -75,3 +75,29 @@ def test_build_policy_full_access():
     assert p["blocked_sites"] == ["a.com"] and "a.com/video" in p["allowed_sites"]
     p = build_policy(settings, True, [])
     assert p["full_access"] and not p["blocked_apps"] and not p["block_installs"]
+
+
+def test_policy_labels_and_admin_enforcement():
+    settings = {"blocked_sites": ["youtube.com", "tiktok.com"], "blocked_apps": [], "allowed_sites": [],
+                "block_installs": True, "safe_search": True, "global_full_access": False,
+                "screenshot_interval": 5, "block_admins": True, "block_other_browsers": True}
+    p = build_policy(settings, False, [])
+    assert p["blocked_labels"] == ["youtube", "tiktok"] and p["enforce_admins"] is True
+    assert "vivaldi.exe" in p["blocked_apps"]
+    # video YouTube dari cikgu: tab YouTube tidak ditutup automatik
+    p = build_policy(settings, False, ["https://www.youtube.com/watch?v=abc"])
+    assert p["blocked_labels"] == ["tiktok"]
+    p = build_policy(settings, True, [])
+    assert p["blocked_labels"] == [] and p["enforce_admins"] is False and p["blocked_apps"] == []
+    settings["block_other_browsers"] = False
+    assert "vivaldi.exe" not in build_policy(settings, False, [])["blocked_apps"]
+
+
+def test_title_matches_blocked_site():
+    from agent.rules import title_blocked
+    labels = ["youtube", "tiktok", "facebook"]
+    assert title_blocked("(3) Lagu Raya - YouTube - Google Chrome", labels) == "youtube"
+    assert title_blocked("TikTok - Make Your Day - Personal - Microsoft​ Edge", labels) == "tiktok"
+    assert title_blocked("Facebook - Google Chrome", labels) == "facebook"
+    assert title_blocked("cara sekat youtube - Carian Google - Google Chrome", labels) is None
+    assert title_blocked("Google Docs - Google Chrome", labels) is None

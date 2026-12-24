@@ -45,6 +45,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "global_full_access": False,
     "safe_search": True,
     "block_installs": True,
+    "block_admins": True,
+    "block_other_browsers": True,
     "screenshot_interval": 5,
     "telegram_alert_blocked_apps": True,
     "remote_access": True,
@@ -82,6 +84,9 @@ class Store:
                 );
                 CREATE TABLE IF NOT EXISTS pc_flags (
                     pc TEXT PRIMARY KEY, full_access INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS known_pcs (
+                    pc TEXT PRIMARY KEY, data TEXT NOT NULL
                 );
                 """
             )
@@ -130,6 +135,45 @@ class Store:
                 "INSERT INTO pc_flags(pc, full_access) VALUES(?, ?) "
                 "ON CONFLICT(pc) DO UPDATE SET full_access=excluded.full_access",
                 (pc, int(on)),
+            )
+            self._db.commit()
+
+    # ---------- PC yang pernah bersambung (kekal selepas restart) ----------
+    def known_pcs(self) -> dict[str, dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute("SELECT pc, data FROM known_pcs").fetchall()
+        return {r["pc"]: json.loads(r["data"]) for r in rows}
+
+    def save_pc(self, pc: str, data: dict[str, Any]) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO known_pcs(pc, data) VALUES(?, ?) "
+                "ON CONFLICT(pc) DO UPDATE SET data=excluded.data",
+                (pc, json.dumps(data)),
+            )
+            self._db.commit()
+
+    def forget_pc(self, pc: str) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM known_pcs WHERE pc=?", (pc,))
+            self._db.commit()
+        groups = self.get_groups()
+        for g in groups:
+            if pc in g["pcs"]:
+                g["pcs"].remove(pc)
+        self.save_groups(groups)
+
+    # ---------- folder (kumpulan PC) ----------
+    def get_groups(self) -> list[dict[str, Any]]:
+        with self._lock:
+            row = self._db.execute("SELECT v FROM kv WHERE k='groups'").fetchone()
+        return json.loads(row["v"]) if row else []
+
+    def save_groups(self, groups: list[dict[str, Any]]) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO kv(k, v) VALUES('groups', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                (json.dumps(groups),),
             )
             self._db.commit()
 

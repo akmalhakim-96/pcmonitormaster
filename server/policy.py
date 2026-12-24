@@ -39,6 +39,28 @@ def url_to_filter(url: str) -> str:
     return pattern.rstrip("/") if not parts.query else pattern
 
 
+# Pelayar selain Chrome & Edge: polisi sekatan web tidak terpakai padanya, jadi ia ditutup.
+OTHER_BROWSERS = [
+    "firefox.exe", "opera.exe", "opera_gx*.exe", "brave.exe", "vivaldi.exe", "browser.exe",  # Yandex
+    "ucbrowser.exe", "tor.exe", "waterfox.exe", "librewolf.exe", "palemoon.exe", "maxthon.exe",
+    "chromium.exe", "thorium.exe", "duckduckgo.exe", "arc.exe", "floorp.exe", "seamonkey.exe",
+    "iexplore.exe", "safari.exe", "avastbrowser.exe", "avgbrowser.exe", "ccleanerbrowser.exe",
+    "360chrome.exe", "qqbrowser.exe", "sogouexplorer.exe", "epic.exe", "slimjet.exe", "torch.exe",
+]
+
+
+def site_label(pattern: str) -> str | None:
+    """'youtube.com' -> 'youtube' (untuk kesan tab yang masih terbuka melalui tajuk tetingkap)."""
+    host = pattern.strip().lower().split("://")[-1].split("/")[0].split(":")[0].lstrip(".")
+    if not host or "*" in host:
+        return None
+    parts = [x for x in host.split(".") if x not in ("www", "m")]
+    if len(parts) < 2:
+        return None
+    label = parts[-3] if len(parts) >= 3 and parts[-2] in ("com", "co", "net", "org", "gov", "edu") else parts[-2]
+    return label if len(label) >= 3 else None
+
+
 def build_policy(
     settings: dict[str, Any],
     pc_full_access: bool,
@@ -53,12 +75,25 @@ def build_policy(
             continue
         if pattern not in allowed:
             allowed.append(pattern)
+    blocked_sites = [] if full else list(settings.get("blocked_sites", []))
+    apps = [] if full else list(settings.get("blocked_apps", []))
+    if not full and settings.get("block_other_browsers", True):
+        apps += [b for b in OTHER_BROWSERS if b not in apps]
+    # Laman yang ada pengecualian (contohnya video YouTube dari cikgu) tidak ditutup melalui tajuk tab
+    allowed_labels = {site_label(a) for a in allowed}
+    labels = []
+    for site in blocked_sites:
+        lab = site_label(site)
+        if lab and lab not in allowed_labels and lab not in labels:
+            labels.append(lab)
     return {
         "type": "policy",
         "full_access": full,
-        "blocked_sites": [] if full else list(settings.get("blocked_sites", [])),
+        "blocked_sites": blocked_sites,
+        "blocked_labels": labels,
         "allowed_sites": allowed,
-        "blocked_apps": [] if full else list(settings.get("blocked_apps", [])),
+        "blocked_apps": apps,
+        "enforce_admins": bool(settings.get("block_admins", True)) and not full,
         "block_installs": bool(settings.get("block_installs")) and not full,
         "safe_search": bool(settings.get("safe_search")) and not full,
         "screenshot_interval": int(settings.get("screenshot_interval", 5)),
