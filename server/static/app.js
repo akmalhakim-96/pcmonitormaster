@@ -259,7 +259,7 @@ function notify(title, body) {
   if (document.visibilityState === "visible") return;
   if ("Notification" in window && Notification.permission === "granted") {
     navigator.serviceWorker?.ready
-      .then((reg) => reg.showNotification(title, { body, icon: "/static/icon-192.png" }))
+      .then((reg) => reg.showNotification(title, { body, icon: "/static/logo-tinta-192.png" }))
       .catch(() => new Notification(title, { body }));
   }
 }

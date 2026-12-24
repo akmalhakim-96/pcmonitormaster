@@ -8,9 +8,9 @@
   "background_color": "#ffffff",
   "theme_color": "#1f72ae",
   "icons": [
-    {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
-    {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}
+    {"src": "/static/logo-tinta-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/static/logo-tinta-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/static/logo-tinta.svg", "sizes": "any", "type": "image/svg+xml"}
   ],
   "share_target": {
     "action": "/",
