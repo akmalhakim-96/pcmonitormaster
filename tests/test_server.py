@@ -312,3 +312,8 @@ def test_pages_bust_browser_cache(client):
     assert '/static/app.js?v=' in r.text and '/static/style.css?v=' in r.text
     assert '/static/style.css?v=' in client.get("/pasang").text
     assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
+
+
+def test_short_install_address(client):
+    r = client.get("/p", follow_redirects=False)
+    assert r.status_code in (302, 307) and r.headers["location"] == "/pasang"

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config as C
@@ -1402,6 +1402,10 @@ def create_app(
     @app.get("/pasang")
     async def pasang():
         return page("pasang.html")
+
+    @app.get("/p")
+    async def pasang_short():
+        return RedirectResponse("/pasang")
 
     @app.get("/sw.js")
     async def service_worker():

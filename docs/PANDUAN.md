@@ -44,7 +44,7 @@ Selepas itu, app mencari jalan sendiri: guna **WiFi sekolah** jika ada, atau **l
 1. Pastikan akaun pelajar ialah **Standard User**: Settings → Accounts → Other users → Change account type.
 2. Log masuk ke PC pelajar sebagai **Administrator**.
 3. Buka Chrome dan pergi ke alamat yang dipaparkan di dashboard (**Tetapan → Pasang di PC pelajar**),
-   contohnya `http://192.168.1.10:8000/pasang`. Muat turun **Setup PC Pelajar**.
+   contohnya `192.168.1.10:8000/p`. Muat turun **Setup PC Pelajar**.
    (Atau salin `PCMM-Pelajar-Setup.exe` dari pendrive.)
 4. Jalankan setup. Ia akan **mencari PC guru sendiri**. Masukkan:
    - **Nama PC**, contoh `PC01`

@@ -542,6 +542,8 @@ function renderSystem() {
   if (!sys.lan_url) return;
   const baseUrl = sys.remote_url || sys.lan_url;
   const pasangUrl = baseUrl + "/pasang";
+  // PC pelajar berada dalam WiFi sekolah: alamat IP pendek lebih mudah ditaip
+  const shortLan = sys.lan_url.replace(/^https?:\/\//, "") + "/p";
 
   // --- App phone ---
   $("#phoneBox").innerHTML = (sys.downloads?.android ? `
@@ -562,7 +564,7 @@ function renderSystem() {
       <div class="code">${esc(sys.install_code)}</div>
       <ol class="steps">
         <li>Di PC pelajar, log masuk sebagai <b>Administrator</b>.</li>
-        <li>Buka Chrome dan pergi ke <span class="url-box">${esc(pasangUrl)}</span></li>
+        <li>Buka Chrome dan taip <span class="url-box" style="font-size:16px"><b>${esc(shortLan)}</b></span></li>
         <li>Muat turun &amp; jalankan <b>Setup PC Pelajar</b>, kemudian masukkan kod di atas.</li>
       </ol>
       ${sys.downloads?.pelajar ? "" : `<p class="warn-text small">Fail setup pelajar tiada dalam pemasangan ini.</p>`}
