@@ -25,6 +25,12 @@ from .network import Tunnel, find_cloudflared, start_discovery
 from .policy import build_policy, normalize_url
 from .store import Store
 from .telegram_bot import TelegramBot, esc
+from .updater import DEFAULT_UPDATE_URL, Updater, is_newer, read_bundle_info
+
+try:
+    from pcmm_version import VERSION
+except ImportError:  # pragma: no cover
+    VERSION = "dev"
 
 log = logging.getLogger("pcmm")
 SESSION_COOKIE = "pcmm_session"
@@ -426,6 +432,7 @@ DOWNLOAD_FILES = {
     "android": "PCMonitorMaster.apk",
 }
 MIN_PASSWORD = 6
+UPDATE_CHECK_INTERVAL = 3 * 3600  # saat
 
 
 def create_app(
@@ -451,6 +458,7 @@ def create_app(
         db_path = str(data_dir / db_path)
     store = Store(db_path)
     hub = Hub(store, None)
+    updater = Updater(VERSION, cfg.get("update_url") or DEFAULT_UPDATE_URL, data_dir / "updates")
     sessions: dict[str, float] = {}
     failures: dict[str, list[float]] = {}
     net: dict[str, Any] = {"tunnel": None, "discovery": None}
@@ -504,17 +512,48 @@ def create_app(
         await broadcast_system()
         await publish_remote()
 
-    def set_remote(on: bool) -> None:
+    def set_remote(on: bool, restart: bool = False) -> None:
         tunnel: Tunnel | None = net["tunnel"]
+        if tunnel and (restart or not on):
+            tunnel.stop()
+            if restart:
+                tunnel = net["tunnel"] = None
         if on:
             exe = find_cloudflared(app_dir)
             if not exe:
                 raise HTTPException(400, "Komponen akses luar (cloudflared) tidak dijumpai")
             if tunnel is None:
-                tunnel = net["tunnel"] = Tunnel(exe, port, on_remote_url)
+                tunnel = net["tunnel"] = Tunnel(exe, port, on_remote_url,
+                                                token=cfg.get("tunnel_token"), fixed_url=cfg.get("custom_url"))
             tunnel.start()
-        elif tunnel:
-            tunnel.stop()
+
+    def update_info() -> dict[str, Any]:
+        bundle = read_bundle_info(downloads)
+        agents = [p for p in hub.pcs.values() if p.get("service_online")]
+        outdated = [p["name"] for p in agents if is_newer(bundle.get("version"), p.get("version"))]
+        return {**updater.info(), "auto": store.get_settings()["auto_update"],
+                "agent_bundle": bundle.get("version"), "agents_outdated": outdated}
+
+    async def offer_agent_update(name: str) -> bool:
+        bundle = read_bundle_info(downloads)
+        version = hub.pc(name).get("version")
+        if not (bundle.get("pelajar_sha256") and is_newer(bundle.get("version"), version)):
+            return False
+        return await hub.send_agent(name, "service", {
+            "type": "update", "path": "/download/pelajar", "version": bundle["version"],
+            "sha256": bundle["pelajar_sha256"]})
+
+    async def update_loop() -> None:
+        await asyncio.sleep(90)
+        while True:
+            await updater.check()
+            await broadcast_system()
+            if updater.available and store.get_settings()["auto_update"] and not hub.dashboards:
+                if hub.telegram:
+                    await hub.telegram.send(f"🔄 Mengemas kini PC Monitor Master ke versi "
+                                            f"<b>{esc(updater.latest.get('version'))}</b>…")
+                await updater.install()
+            await asyncio.sleep(UPDATE_CHECK_INTERVAL)
 
     def system_info() -> dict[str, Any]:
         bot = hub.telegram
@@ -524,6 +563,9 @@ def create_app(
             "remote_url": hub.remote_url,
             "remote_access": store.get_settings()["remote_access"],
             "remote_available": find_cloudflared(app_dir) is not None,
+            "custom_url": cfg.get("custom_url") if cfg.get("tunnel_token") else None,
+            "version": VERSION,
+            "update": update_info(),
             "install_code": cfg["install_code"],
             "telegram": {
                 "configured": bool(bot),
@@ -548,7 +590,15 @@ def create_app(
                 except HTTPException as exc:
                     log.warning(exc.detail)
         store.prune_events()
+        if cfg.get("last_version") != VERSION:
+            if cfg.get("last_version") and hub.telegram:
+                await hub.telegram.send(f"✅ PC Monitor Master dikemas kini ke versi <b>{esc(VERSION)}</b>.")
+            cfg.update_and_save(last_version=VERSION)
+        if enable_network:
+            net["updates"] = asyncio.create_task(update_loop())
         yield
+        if net.get("updates"):
+            net["updates"].cancel()
         if net["discovery"]:
             net["discovery"].close()
         if net["tunnel"]:
@@ -560,6 +610,7 @@ def create_app(
     app.state.hub = hub
     app.state.store = store
     app.state.config = cfg
+    app.state.updater = updater
 
     # ---------- auth ----------
     def client_ip(request: Request) -> str:
@@ -685,7 +736,7 @@ def create_app(
     async def update_settings(request: Request):
         require_login(request)
         body = await request.json()
-        for key in ("global_full_access", "remote_access"):  # ada endpoint khas
+        for key in ("global_full_access", "remote_access", "auto_update"):  # ada endpoint khas
             body.pop(key, None)
         settings = store.update_settings(body)
         await hub.push_policy()
@@ -825,6 +876,79 @@ def create_app(
         on = bool((await request.json()).get("on"))
         set_remote(on)
         store.update_settings({"remote_access": on})
+        await broadcast_system()
+        return system_info()
+
+    @app.get("/api/update")
+    async def update_status(request: Request):
+        require_login(request)
+        return update_info()
+
+    @app.post("/api/update/check")
+    async def update_check(request: Request):
+        require_login(request)
+        await updater.check()
+        await broadcast_system()
+        return update_info()
+
+    @app.post("/api/update/install")
+    async def update_install(request: Request):
+        require_login(request)
+        if not updater.available:
+            raise HTTPException(400, "Tiada versi baharu")
+        await hub.event(None, "server_update", {"version": updater.latest.get("version")})
+        await updater.install()
+        await broadcast_system()
+        return update_info()
+
+    @app.post("/api/update/agents")
+    async def update_agents(request: Request):
+        require_login(request)
+        sent = [n for n in list(hub.pcs) if await offer_agent_update(n)]
+        await hub.event(None, "agent_update", {"count": len(sent)})
+        return {"ok": True, "pcs": sent}
+
+    @app.post("/api/update/auto")
+    async def update_auto(request: Request):
+        require_login(request)
+        store.update_settings({"auto_update": bool((await request.json()).get("on"))})
+        await broadcast_system()
+        return update_info()
+
+    @app.post("/api/domain")
+    async def domain_set(request: Request):
+        require_login(request)
+        body = await request.json()
+        token = str(body.get("token", "")).strip()
+        url = str(body.get("url", "")).strip().rstrip("/")
+        if token.lower().startswith("cloudflared"):  # cikgu paste seluruh arahan pemasangan
+            token = token.split()[-1]
+        if len(token) < 40 or " " in token:
+            raise HTTPException(400, "Token tidak sah. Salin token tunnel dari Cloudflare.")
+        if "://" not in url:
+            url = "https://" + url
+        try:
+            normalize_url(url)
+        except ValueError as exc:
+            raise HTTPException(400, "Alamat domain tidak sah") from exc
+        if not url.startswith("https://") or url.count("/") > 2:
+            raise HTTPException(400, "Masukkan alamat seperti https://pcmonitor.domaincikgu.com")
+        cfg.update_and_save(tunnel_token=token, custom_url=url)
+        store.update_settings({"remote_access": True})
+        if enable_network:
+            set_remote(True, restart=True)
+        await hub.event(None, "domain_set", {"url": url})
+        await broadcast_system()
+        return system_info()
+
+    @app.post("/api/domain/remove")
+    async def domain_remove(request: Request):
+        require_login(request)
+        cfg.pop("tunnel_token", None)
+        cfg.pop("custom_url", None)
+        cfg.save()
+        if enable_network and store.get_settings()["remote_access"]:
+            set_remote(True, restart=True)
         await broadcast_system()
         return system_info()
 
@@ -1005,6 +1129,9 @@ def create_app(
                 if key in msg:
                     info[key] = msg[key]
             await hub.pc_changed(name)
+            if role == "service" and store.get_settings()["auto_update"]:
+                if await offer_agent_update(name):
+                    await hub.event(name, "agent_update", {"version": read_bundle_info(downloads).get("version")})
         elif kind == "status":
             prev_window = info.get("active_window")
             info["user"] = msg.get("user", info.get("user"))
@@ -1154,7 +1281,7 @@ def create_app(
 
     @app.get("/healthz")
     async def health():
-        return JSONResponse({"ok": True, "app": "pcmm"})
+        return JSONResponse({"ok": True, "app": "pcmm", "version": VERSION})
 
     app.mount("/static", StaticFiles(directory=C.STATIC_DIR), name="static")
     return app

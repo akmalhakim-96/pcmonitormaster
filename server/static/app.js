@@ -45,6 +45,9 @@ const EVENT_LABELS = {
   app_killed: ["❌", "Aplikasi ditutup"],
   action_result: ["ℹ️", "Keputusan arahan"],
   registered: ["➕", "PC didaftarkan"],
+  agent_update: ["⬆️", "Kemas kini PC pelajar"],
+  server_update: ["⬆️", "Kemas kini PC guru"],
+  domain_set: ["🔗", "Domain sendiri disimpan"],
 };
 const ALERT_KINDS = new Set(["blocked_app", "install_request", "uac_blocked", "install_failed"]);
 
@@ -92,6 +95,9 @@ function eventText(ev) {
     case "agent_log": return d.msg;
     case "power": return `${d.action} → ${d.targets}`;
     case "app_killed": return d.name;
+    case "agent_update": return d.version ? `ke versi ${d.version}` : `${d.count} PC`;
+    case "server_update": return `ke versi ${d.version}`;
+    case "domain_set": return d.url;
     case "action_result": return `${d.ok ? "✅" : "⚠️"} ${d.msg || d.action}`;
     default: return "";
   }
@@ -580,7 +586,50 @@ function renderSystem() {
       rHtml += `<p class="muted small">Bila dihidupkan, dashboard boleh dibuka dari rumah melalui link https yang selamat.</p>`;
     }
   }
+  if (sys.remote_available) {
+    rHtml += sys.custom_url ? `
+      <div class="domain-box"><p class="ok-text">🔗 Domain sendiri: ${esc(sys.custom_url)}</p>
+        <p class="muted small">Link ini kekal tetap walaupun PC guru restart.</p>
+        <div class="row"><button class="btn danger" data-sys="domain-remove">Buang domain</button></div></div>` : `
+      <details class="domain-box"><summary><b>🔗 Guna domain sendiri (link tetap)</b></summary>
+        <ol class="steps small">
+          <li>Daftar akaun percuma di <b>dash.cloudflare.com</b> dan tambah domain cikgu (pelan <i>Free</i>).</li>
+          <li>Di <b>Hostinger → Domains → Nameservers</b>, tukar kepada 2 nameserver yang diberi Cloudflare.</li>
+          <li>Di Cloudflare: <b>Zero Trust → Networks → Tunnels → Create tunnel</b> (Cloudflared), beri nama <i>pcmonitor</i>, salin <b>token</b>.</li>
+          <li>Tambah <b>Public hostname</b>: subdomain <i>pcmonitor</i>, domain cikgu, Service <b>HTTP</b> → <code>localhost:8000</code>.</li>
+          <li>Paste token &amp; alamat di bawah.</li>
+        </ol>
+        <form id="domainForm" class="domain-form">
+          <input name="url" placeholder="https://pcmonitor.domaincikgu.com" required autocomplete="off">
+          <input name="token" placeholder="Token tunnel (eyJh…)" required autocomplete="off">
+          <button class="btn primary" type="submit">Simpan domain</button>
+        </form></details>`;
+  }
   $("#remoteBox").innerHTML = rHtml;
+
+  // --- Kemas kini ---
+  const up = sys.update || {};
+  const outdated = up.agents_outdated || [];
+  const stateText = { checking: "⏳ Menyemak…", downloading: "⬇️ Memuat turun…", installing: "📦 Memasang… server akan restart sebentar." };
+  $("#updateBox").innerHTML = `
+    <p>Versi sekarang: <b>${esc(up.current || sys.version || "-")}</b>
+      ${up.latest ? ` · Terkini: <b>${esc(up.latest)}</b>` : ""}</p>
+    ${up.dev ? `<p class="muted small">Versi pembangunan: kemas kini automatik tidak aktif.</p>` : ""}
+    ${up.available ? `<p class="warn-text">🆕 Versi baharu ${esc(up.latest)} tersedia.</p>` :
+      (up.latest && !up.dev ? `<p class="ok-text">✅ Sudah versi terkini.</p>` : "")}
+    ${stateText[up.state] ? `<p class="warn-text small">${stateText[up.state]}</p>` : ""}
+    ${up.error ? `<p class="error small">${esc(up.error)}</p>` : ""}
+    <label class="switch"><input type="checkbox" data-sys="auto-update" ${up.auto ? "checked" : ""}>
+      <span class="slider"></span><span class="switch-label">Kemas kini automatik</span></label>
+    <p class="muted small">PC guru menyemak versi baharu setiap 3 jam dan memasangnya sendiri bila dashboard tidak dibuka.
+      Semua PC pelajar kemudian dikemas kini dari PC guru.</p>
+    <p class="small">PC pelajar: ${outdated.length ? `<b class="warn-text">${outdated.length} PC perlu dikemas kini</b>` :
+      "✅ semua terkini"} ${up.agent_bundle ? `<span class="muted">(versi ${esc(up.agent_bundle)})</span>` : ""}</p>
+    <div class="row">
+      <button class="btn" data-sys="upd-check">🔍 Semak sekarang</button>
+      ${up.available ? `<button class="btn primary" data-sys="upd-install">⬆️ Kemas kini PC guru</button>` : ""}
+      ${outdated.length ? `<button class="btn" data-sys="upd-agents">⬆️ Kemas kini PC pelajar</button>` : ""}
+    </div>`;
 }
 
 $("#tab-settings").addEventListener("click", async (e) => {
@@ -599,6 +648,18 @@ $("#tab-settings").addEventListener("click", async (e) => {
     } else if (act === "tgremove") {
       if (!confirm("Buang sambungan Telegram?")) return;
       setSystem(await api("/api/telegram/remove", {}));
+    } else if (act === "upd-check") {
+      setSystem({ ...S.system, ts: S.system.ts, update: await api("/api/update/check", {}) });
+    } else if (act === "upd-install") {
+      if (!confirm("Pasang versi baharu sekarang? Dashboard akan terputus seketika (±1 minit).")) return;
+      setSystem({ ...S.system, update: await api("/api/update/install", {}) });
+      toast("📦 Sedang memasang. Dashboard akan bersambung semula sendiri.");
+    } else if (act === "upd-agents") {
+      const r = await api("/api/update/agents", {});
+      toast(`⬆️ Kemas kini dihantar ke ${r.pcs.length} PC pelajar`);
+    } else if (act === "domain-remove") {
+      if (!confirm("Buang domain sendiri? Link akan kembali ke trycloudflare (bertukar setiap restart).")) return;
+      setSystem(await api("/api/domain/remove", {}));
     } else if (act === "copyremote") {
       await navigator.clipboard.writeText(S.system.remote_url);
       toast("📋 Link disalin");
@@ -608,6 +669,11 @@ $("#tab-settings").addEventListener("click", async (e) => {
 });
 
 $("#tab-settings").addEventListener("change", async (e) => {
+  if (e.target.dataset.sys === "auto-update") {
+    try { setSystem({ ...S.system, update: await api("/api/update/auto", { on: e.target.checked }) }); }
+    catch (err) { toast(err.message); }
+    return;
+  }
   if (e.target.dataset.sys !== "remote") return;
   const on = e.target.checked;
   try { setSystem(await api("/api/remote", { on })); }
@@ -615,6 +681,15 @@ $("#tab-settings").addEventListener("change", async (e) => {
 });
 
 $("#tab-settings").addEventListener("submit", async (e) => {
+  if (e.target.id === "domainForm") {
+    e.preventDefault();
+    const f = e.target;
+    try {
+      setSystem(await api("/api/domain", { url: f.elements.url.value, token: f.elements.token.value }));
+      toast("🔗 Domain disimpan. Menyambung…");
+    } catch (err) { toast(err.message); }
+    return;
+  }
   if (e.target.id !== "tgForm") return;
   e.preventDefault();
   const btn = e.target.querySelector("button");

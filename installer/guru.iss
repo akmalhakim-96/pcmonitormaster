@@ -51,7 +51,7 @@ Name: "{group}\Buang PC Monitor Master"; Filename: "{uninstallexe}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PC Monitor Master"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PC Monitor Master"" dir=in action=allow program=""{app}\PCMonitorMasterServer.exe"" enable=yes profile=any"; Flags: runhidden
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\register-task.ps1"" -Exe ""{app}\PCMonitorMasterServer.exe"""; Flags: runhidden; StatusMsg: "Menghidupkan server…"
-Filename: "http://localhost:8000"; Description: "Buka dashboard sekarang"; Flags: postinstall shellexec nowait runasoriginaluser
+Filename: "http://localhost:8000"; Description: "Buka dashboard sekarang"; Flags: postinstall shellexec nowait runasoriginaluser skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/End /TN PCMonitorMasterServer"; Flags: runhidden; RunOnceId: "EndTask"

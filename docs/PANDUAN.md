@@ -62,6 +62,19 @@ Di dashboard, buka **Tetapan** dan hidupkan **Benarkan akses dari luar sekolah**
   - Bot Telegram **memin** link terkini dalam chat anda.
 - PC guru mesti hidup dan bersambung ke internet.
 
+### Domain sendiri (link tetap)
+Link `trycloudflare.com` bertukar setiap restart. Untuk link tetap seperti `https://pcmonitor.domaincikgu.com` (percuma):
+1. Daftar di **dash.cloudflare.com**, tambah domain (pelan Free). Salin 2 nameserver yang diberi.
+2. **Hostinger → Domains → Nameservers**: tukar kepada nameserver Cloudflare. Tunggu domain *Active*.
+3. Cloudflare **Zero Trust → Networks → Tunnels → Create tunnel (Cloudflared)**, salin token.
+4. **Public hostname**: subdomain `pcmonitor`, Service `HTTP` → `localhost:8000`.
+5. Dashboard: **Tetapan → Akses dari luar sekolah → Guna domain sendiri**, paste alamat & token.
+
+## Kemas kini automatik
+Tidak perlu pasang semula. PC guru menyemak GitHub Releases setiap 3 jam dan memasang versi baharu sendiri
+(bila dashboard tidak dibuka). PC pelajar kemudian dikemas kini dari PC guru. Lihat **Tetapan → 🔄 Kemas kini**.
+Nota: pasang manual sekali lagi jika PC guru masih versi tanpa kad Kemas kini.
+
 ## Langkah 6 (disyorkan): Sekatan di router
 
 Untuk sekatan seluruh WiFi, termasuk phone pelajar, gunakan **NextDNS** (percuma):

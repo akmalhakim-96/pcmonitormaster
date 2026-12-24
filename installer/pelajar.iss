@@ -47,6 +47,12 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    if WizardSilent() and FileExists(ExpandConstant('{commonappdata}\PCMonitorMaster\config.json')) then
+    begin
+      { Kemas kini automatik: guna tetapan sedia ada, tiada tetingkap }
+      Exec(ExpandConstant('{app}\pcmm_agent.exe'), '--reinstall', '', SW_HIDE, ewWaitUntilTerminated, Code);
+      exit;
+    end;
     { Tetingkap setup: cari PC guru & masukkan kod 6 digit }
     if not Exec(ExpandConstant('{app}\pcmm_agent.exe'), '--setup', '', SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
       MsgBox('Setup PC pelajar belum selesai. Jalankan semula PCMM-Pelajar-Setup.exe untuk cuba lagi.', mbInformation, MB_OK);

@@ -48,6 +48,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "screenshot_interval": 5,
     "telegram_alert_blocked_apps": True,
     "remote_access": True,
+    "auto_update": True,
 }
 
 

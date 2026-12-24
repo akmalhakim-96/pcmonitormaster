@@ -369,6 +369,17 @@
   </div>
   <div class="warn"><b>🔐 Password kuat</b>Bila akses luar dihidupkan, dashboard boleh dicapai dari internet. Gunakan password yang kuat. Selepas 5 cubaan salah, log masuk disekat selama 10 minit dan alert dihantar ke Telegram.</div>
 
+  <h3>🔗 Domain sendiri: link tetap (pilihan)</h3>
+  <p>Link <code>trycloudflare.com</code> bertukar setiap kali PC guru restart. Dengan domain sendiri, link menjadi tetap, contohnya <code>https://pcmonitor.domaincikgu.com</code>. Percuma (selain kos domain).</p>
+  <ol class="steps small">
+    <li>Daftar akaun percuma di <b>dash.cloudflare.com</b>. Tekan <b>Add a domain</b>, masukkan domain cikgu dan pilih pelan <b>Free</b>. Cloudflare memaparkan <b>2 nameserver</b>.</li>
+    <li>Di <b>Hostinger (hPanel) → Domains → domain cikgu → DNS / Nameservers → Change nameservers</b>, masukkan 2 nameserver Cloudflare. Tunggu sehingga Cloudflare menunjukkan domain <i>Active</i> (biasanya 1–24 jam).</li>
+    <li>Di Cloudflare: <b>Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared</b>. Beri nama <i>pcmonitor</i>. Salin <b>token</b> (teks panjang bermula <code>eyJ</code>; boleh salin seluruh arahan pemasangan).</li>
+    <li>Di langkah <b>Public hostname</b>: Subdomain <i>pcmonitor</i>, Domain cikgu, Service <b>HTTP</b> dan URL <code>localhost:8000</code>. Simpan.</li>
+    <li>Di dashboard: <b>Tetapan → Akses dari luar sekolah → Guna domain sendiri</b>. Paste alamat dan token, kemudian tekan <b>Simpan domain</b>.</li>
+  </ol>
+  <div class="warn"><b>⚠️ Website &amp; e-mel sedia ada</b>Jika domain itu sudah digunakan untuk website atau e-mel, semak bahawa Cloudflare telah menyalin semua rekod DNS (A, MX, CNAME) sebelum menukar nameserver.</div>
+
   <h2 data-toc="3.6 Sekatan di router (disyorkan)" data-sub>3.6 Sekatan di router (disyorkan)</h2>
   <p>Agent menyekat laman web dalam Chrome dan Edge di PC pelajar. Untuk lapisan tambahan yang meliputi <b>seluruh WiFi</b> (termasuk phone pelajar), gunakan <b>NextDNS</b> (percuma):</p>
   <ol class="steps">
@@ -399,7 +410,7 @@
   </div>
 
   <h2 data-toc="4.2 Susun atur skrin" data-sub>4.2 Susun atur skrin</h2>
-  <figure><img src="img/03-makmal.png" style="width:40%"><figcaption>Rajah 4.2: Dashboard di PC guru (tab Makmal).</figcaption></figure>
+  <figure><img src="img/03-makmal.png" style="width:34%"><figcaption>Rajah 4.2: Dashboard di PC guru (tab Makmal).</figcaption></figure>
   <table>
     <tr><th style="width:30%">Bahagian</th><th>Penerangan</th></tr>
     <tr><td><b>● live</b> (bawah nama)</td><td>Hijau bermaksud dashboard bersambung dan dikemas kini secara langsung. Merah bermaksud terputus; ia akan cuba sambung semula sendiri.</td></tr>
@@ -730,6 +741,28 @@
     <tr><td>Log Keluar</td><td>Log keluar dari peranti ini.</td></tr>
   </table>
   <div class="tip"><b>🔑 Lupa password?</b>Di PC guru, buka Notepad sebagai Administrator dan buka fail <code>C:\ProgramData\PCMonitorMasterServer\config.json</code>. Padam baris <code>dashboard_password_hash</code>, simpan, kemudian restart PC guru. Dashboard di PC guru akan meminta password baharu.</div>
+</section>
+
+<section class="chapter">
+  <h2 data-toc="5.14 Kemas kini automatik" data-sub>5.14 Kemas kini automatik</h2>
+  <p>Cikgu <b>tidak perlu memasang semula</b> bila ada versi baharu. Semuanya dikemas kini sendiri:</p>
+  <div class="diagram">
+    <div class="flow" style="grid-template-columns: repeat(4, 1fr)">
+      <div class="box"><span class="ico">🛠</span><b>Versi baharu</b>Diterbitkan di GitHub Releases</div>
+      <div class="box"><span class="ico">💻</span><b>PC guru</b>Semak setiap 3 jam, muat turun &amp; pasang sendiri</div>
+      <div class="box"><span class="ico">🖥</span><b>PC pelajar</b>Dikemas kini dari PC guru melalui WiFi sekolah</div>
+      <div class="box"><span class="ico">📱</span><b>Dashboard &amp; app</b>Terus guna versi baharu</div>
+    </div>
+  </div>
+  <table>
+    <tr><th style="width:32%">Perkara</th><th>Penerangan</th></tr>
+    <tr><td>Bila PC guru dikemas kini</td><td>Bila ada versi baharu <b>dan dashboard tidak sedang dibuka</b>, supaya cikgu tidak terganggu. Server restart sendiri dalam ±1 minit.</td></tr>
+    <tr><td>Bila PC pelajar dikemas kini</td><td>Sebaik sahaja PC pelajar bersambung ke PC guru yang sudah dikemas kini. Fail dimuat turun dari PC guru (bukan internet) dan disemak SHA-256. Tetapan PC pelajar dikekalkan.</td></tr>
+    <tr><td>Kad <b>🔄 Kemas kini</b> (Tetapan)</td><td>Versi sekarang &amp; terkini, suis <b>Kemas kini automatik</b>, butang <b>🔍 Semak sekarang</b>, <b>⬆️ Kemas kini PC guru</b> dan <b>⬆️ Kemas kini PC pelajar</b>.</td></tr>
+    <tr><td>Telegram</td><td>Bot memaklumkan bila kemas kini bermula dan bila siap (<i>"✅ dikemas kini ke versi …"</i>).</td></tr>
+    <tr><td>App Android</td><td>Tidak perlu dikemas kini: ia memaparkan dashboard dari PC guru.</td></tr>
+  </table>
+  <div class="note"><b>ℹ️ Kali terakhir pasang manual</b>Kemas kini automatik bermula dari versi yang mempunyai kad <b>🔄 Kemas kini</b>. Jika PC guru masih versi lama, pasang <code>PCMM-Guru-Setup.exe</code> sekali lagi secara manual. Selepas itu semuanya automatik.</div>
 </section>
 
 <!-- ================= 6. TELEGRAM ================= -->

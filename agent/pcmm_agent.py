@@ -44,12 +44,20 @@ def main() -> None:
     parser.add_argument("--mode", choices=["service", "ui"])
     parser.add_argument("--setup", action="store_true", help="tetingkap setup (dijalankan oleh installer)")
     parser.add_argument("--uninstall", action="store_true", help="buang agent (dijalankan oleh uninstaller)")
+    parser.add_argument("--reinstall", action="store_true", help="pasang semula guna tetapan sedia ada (kemas kini senyap)")
     parser.add_argument("--config", type=Path)
     args = parser.parse_args()
 
-    if args.setup or args.uninstall:
+    if args.setup or args.uninstall or args.reinstall:
         local = Path(os.environ.get("TEMP", str(Path.home())))
         setup_logging(local / "pcmm_setup.log")
+        if args.reinstall:
+            from agent.installer import existing_config, install
+            cfg = existing_config()
+            if not cfg:
+                sys.exit(2)
+            install(cfg["server"], cfg["agent_token"], cfg["ui_token"], cfg["pc_name"])
+            sys.exit(0)
         if args.uninstall:
             from agent.installer import uninstall
             uninstall()

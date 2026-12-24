@@ -261,6 +261,11 @@ main { padding: 16px; max-width: 1400px; margin: 0 auto; padding-bottom: 80px; }
 #netBox { display: grid; gap: 10px; justify-items: center; text-align: center; }
 #netBox .qr { width: 240px; }
 #netBox .url-box { width: 100%; }
+.card > * { min-width: 0; }
+.card p, .card li { overflow-wrap: anywhere; }
+.domain-box { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 8px; }
+.domain-box summary { cursor: pointer; }
+.domain-form { display: grid; gap: 8px; }
 .btn.warn-on { background: var(--warn); color: #fff; border-color: var(--warn); }
 .apps { display: flex; flex-wrap: wrap; gap: 4px; }
 .apps span { background: var(--surface-2); border-radius: 6px; padding: 1px 6px; font-size: 12px; }

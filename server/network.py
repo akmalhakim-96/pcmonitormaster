@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import socket
 import subprocess
@@ -17,6 +18,7 @@ log = logging.getLogger("pcmm.net")
 DISCOVERY_PORT = 47800
 DISCOVERY_QUERY = b"PCMM_DISCOVER"
 TUNNEL_URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+TUNNEL_READY_RE = re.compile(r"Registered tunnel connection|Connection [0-9a-f-]+ registered", re.I)
 
 
 class _DiscoveryProtocol(asyncio.DatagramProtocol):
@@ -57,12 +59,19 @@ def find_cloudflared(app_dir: Path) -> Path | None:
 
 
 class Tunnel:
-    """Jalankan Cloudflare quick tunnel dan laporkan URL https awam."""
+    """Jalankan Cloudflare Tunnel dan laporkan URL https awam.
 
-    def __init__(self, exe: Path, port: int, on_url: Callable[[str | None], Awaitable[None]]):
+    Tanpa token: "quick tunnel" percuma dengan link rawak *.trycloudflare.com (bertukar setiap restart).
+    Dengan token + domain cikgu: link tetap, contohnya https://pcmonitor.domaincikgu.com.
+    """
+
+    def __init__(self, exe: Path, port: int, on_url: Callable[[str | None], Awaitable[None]],
+                 token: str | None = None, fixed_url: str | None = None):
         self.exe = exe
         self.port = port
         self.on_url = on_url
+        self.token = token or None
+        self.fixed_url = fixed_url if token else None
         self.url: str | None = None
         self._proc: subprocess.Popen | None = None
         self._stop = threading.Event()
@@ -101,14 +110,25 @@ class Tunnel:
         flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
         while not stop.is_set():
             try:
+                env = None
+                if self.token:
+                    # Token melalui env (bukan baris arahan) supaya tidak kelihatan dalam senarai proses
+                    cmd = [str(self.exe), "tunnel", "--no-autoupdate", "run"]
+                    env = {**os.environ, "TUNNEL_TOKEN": self.token}
+                else:
+                    cmd = [str(self.exe), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.port}"]
                 proc = subprocess.Popen(
-                    [str(self.exe), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.port}"],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-                    errors="replace", creationflags=flags,
+                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                    errors="replace", creationflags=flags, env=env,
                 )
                 self._proc = proc
                 assert proc.stderr is not None
                 for line in proc.stderr:
+                    if self.fixed_url:
+                        if TUNNEL_READY_RE.search(line) and not stop.is_set():
+                            log.info("Domain sendiri aktif: %s", self.fixed_url)
+                            self._set_url(self.fixed_url)
+                        continue
                     m = TUNNEL_URL_RE.search(line)
                     if m and not stop.is_set():
                         log.info("Akses luar sekolah: %s", m.group(0))

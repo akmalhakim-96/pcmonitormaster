@@ -59,6 +59,9 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Tetapkan nombor versi
+        shell: pwsh
+        run: Set-Content pcmm_version.py "VERSION = `"1.0.${{ github.run_number }}`""
       - name: Pasang kebergantungan
         run: pip install -r server/requirements.txt -r agent/requirements.txt
       - uses: actions/download-artifact@v4
@@ -96,7 +99,14 @@ jobs:
           }
           Build installer/pelajar.iss
           Copy-Item dist-installer/PCMM-Pelajar-Setup.exe build-extra/downloads/
+          $pelajarSha = (Get-FileHash dist-installer/PCMM-Pelajar-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          # dibundel dalam pemasang guru: server tahu versi setup pelajar untuk kemas kini automatik
+          @{ version = $ver; pelajar_sha256 = $pelajarSha } | ConvertTo-Json | Set-Content build-extra/downloads/version.json -Encoding utf8
           Build installer/guru.iss
+          $guruSha = (Get-FileHash dist-installer/PCMM-Guru-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          # diterbitkan di Releases: PC guru semak fail ini untuk kemas kini automatik
+          @{ version = $ver; guru_file = "PCMM-Guru-Setup.exe"; guru_sha256 = $guruSha; pelajar_sha256 = $pelajarSha } |
+            ConvertTo-Json | Set-Content dist-installer/version.json -Encoding utf8
           Copy-Item build-extra/downloads/PCMonitorMaster.apk dist-installer/
           Get-ChildItem dist-installer
       - name: Ujian asas server.exe
@@ -110,6 +120,9 @@ jobs:
             catch { Start-Sleep 1 }
           }
           $setup = Invoke-RestMethod -TimeoutSec 15 http://127.0.0.1:8000/api/setup_status
+          $health = Invoke-RestMethod -TimeoutSec 15 http://127.0.0.1:8000/healthz
+          Write-Host "versi server: $($health.version)"
+          if ($health.version -ne "1.0.${{ github.run_number }}") { Write-Output "::error title=versi::server.exe melaporkan versi $($health.version)"; $ok = $false }
           $page = Invoke-WebRequest -UseBasicParsing -TimeoutSec 15 http://127.0.0.1:8000/
           Stop-Process $p -Force
           Get-Content "$env:PCMM_DATA\logs\*.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
@@ -157,6 +170,6 @@ jobs:
 
           Versi 1.0.${{ github.run_number }} · commit ${{ github.sha }}
           "@
-          gh release create terkini dist-installer/PCMM-Guru-Setup.exe dist-installer/PCMM-Pelajar-Setup.exe dist-installer/PCMonitorMaster.apk docs/manual/Manual-PC-Monitor-Master.pdf `
+          gh release create terkini dist-installer/PCMM-Guru-Setup.exe dist-installer/PCMM-Pelajar-Setup.exe dist-installer/PCMonitorMaster.apk dist-installer/version.json docs/manual/Manual-PC-Monitor-Master.pdf `
             --title "PC Monitor Master (versi terkini)" --notes $notes --target ${{ github.sha }} --latest 2>&1 | Tee-Object -Variable created
           if ($LASTEXITCODE -ne 0) { Write-Output "::error title=release create::$created"; exit 1 }

@@ -28,7 +28,10 @@ from . import rules, winutil
 from .link import Link
 
 log = logging.getLogger("pcmm.service")
-VERSION = "1.0.0"
+try:
+    from pcmm_version import VERSION
+except ImportError:  # pragma: no cover
+    VERSION = "dev"
 CONSENT = "consent.exe"
 RUNNABLE_EXTS = (".exe", ".msi")
 
@@ -83,6 +86,9 @@ class ServiceAgent:
                 self.policy_file.write_text(json.dumps(msg), encoding="utf-8")
                 await asyncio.to_thread(self.apply_policy)
                 log.info("Polisi dikemas kini (full_access=%s)", msg.get("full_access"))
+        elif kind == "update":
+            ok, text = await asyncio.to_thread(self.self_update, msg)
+            await self.link.send({"type": "action_result", "action": "update", "ok": ok, "msg": text})
         elif kind == "power":
             ok, text = await asyncio.to_thread(self.power, str(msg.get("action")))
             await self.link.send({"type": "action_result", "action": msg.get("action"), "ok": ok, "msg": text})
@@ -228,6 +234,42 @@ class ServiceAgent:
             except Exception:  # noqa: BLE001
                 log.exception("Gagal lancar agent UI")
             await asyncio.sleep(10)
+
+    # ---------------- kemas kini automatik ----------------
+    def self_update(self, msg: dict[str, Any]) -> tuple[bool, str]:
+        """Muat turun setup pelajar terkini dari PC guru dan pasang secara senyap."""
+        import urllib.request
+
+        version = str(msg.get("version", ""))
+        expected = str(msg.get("sha256", ""))
+        path = str(msg.get("path", "/download/pelajar"))
+        if not path.startswith("/download/") or not expected:
+            return False, "Arahan kemas kini tidak sah"
+        base = self.cfg["server"].rstrip("/")
+        base = "http" + base[2:] if base.startswith("ws") else base
+        target_dir = self.data_dir / "updates"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target = target_dir / f"PCMM-Pelajar-Setup-{version or 'baru'}.exe"
+        try:
+            with urllib.request.urlopen(base + path, timeout=300) as resp, open(target, "wb") as f:
+                shutil.copyfileobj(resp, f)
+        except OSError as exc:
+            return False, f"Gagal muat turun kemas kini: {exc}"
+        if rules.sha256_file(str(target)) != expected:
+            target.unlink(missing_ok=True)
+            return False, "Fail kemas kini rosak (SHA-256 tidak sepadan)"
+        flags = 0x08000000
+        tr = f"{target} /VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+        try:
+            subprocess.run(["schtasks", "/Create", "/F", "/TN", "PCMM_Update", "/SC", "ONCE", "/ST", "23:59",
+                            "/RU", "SYSTEM", "/RL", "HIGHEST", "/TR", tr],
+                           check=True, capture_output=True, creationflags=flags)
+            subprocess.run(["schtasks", "/Run", "/TN", "PCMM_Update"], check=True, capture_output=True,
+                           creationflags=flags)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            return False, f"Gagal mula pemasangan: {exc}"
+        log.info("Kemas kini ke versi %s bermula", version)
+        return True, f"Mengemas kini ke versi {version}"
 
     # ---------------- kuasa & tutup aplikasi ----------------
     def power(self, action: str) -> tuple[bool, str]:
