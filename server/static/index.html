@@ -52,6 +52,7 @@
         </div>
       </div>
       <div class="stats">
+        <button class="btn net-btn" id="phoneBtn" title="Buka dashboard di phone dari mana-mana">📱 Buka di phone</button>
         <span class="chip"><b id="onlineCount">0</b>/<span id="totalCount">0</span> online</span>
         <label class="switch" title="Full Access untuk semua PC">
           <input type="checkbox" id="globalFull">
@@ -236,6 +237,13 @@
     </div>
     <h3 class="section-title">Aktiviti terkini</h3>
     <div id="dlgEvents" class="list compact"></div>
+  </dialog>
+
+  <!-- ===== Buka di phone (internet) ===== -->
+  <dialog id="netDialog" class="small-dialog">
+    <h3>📱 Buka dashboard di phone</h3>
+    <div id="netBox"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" id="netClose">Tutup</button></div>
   </dialog>
 
   <!-- ===== Kuasa (beberapa PC) ===== -->

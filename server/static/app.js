@@ -453,15 +453,60 @@ function setSystem(sys) {
 
 const qrImg = (text) => `<div class="qr"><img alt="Kod QR" src="/api/qr.svg?text=${encodeURIComponent(text)}"></div>`;
 
+function renderNet() {
+  const sys = S.system || {};
+  const btn = $("#phoneBtn");
+  if (!btn || !sys.lan_url) return;
+  const online = !!sys.remote_url;
+  btn.innerHTML = `<span class="dot ${online ? "on" : ""}" style="display:inline-block"></span>📱 Buka di phone`;
+  btn.title = online ? "Dashboard boleh dibuka dari internet" : "Akses internet belum sedia";
+  let html;
+  if (online) {
+    html = `${qrImg(sys.remote_url)}
+      <p><b>Imbas QR ini dengan kamera phone.</b><br>Boleh dibuka di <b>mana-mana</b>: WiFi lain atau data 5G/4G.</p>
+      <div class="url-box">${esc(sys.remote_url)}</div>
+      <div class="row"><button class="btn" data-net="copy">📋 Salin link</button>
+        <a class="btn" href="${esc(sys.remote_url)}/pasang" target="_blank" rel="noopener">⬇️ Halaman muat turun app</a></div>
+      <p class="muted small">Link ini bertukar bila PC guru dihidupkan semula. App <b>PC Monitor</b> dan mesej yang dipin di
+        Telegram sentiasa ikut link terkini, jadi cikgu tidak perlu imbas semula.</p>`;
+  } else if (sys.remote_access && sys.remote_available) {
+    html = `<p class="warn-text">⏳ Sedang menyambung ke internet…</p>
+      <p class="muted small">Pastikan PC guru ada internet. Biasanya siap dalam 10–20 saat.</p>
+      <p class="small">Sementara itu, dalam WiFi yang sama: <span class="url-box">${esc(sys.lan_url)}</span></p>`;
+  } else if (sys.remote_available) {
+    html = `<p>Akses internet dimatikan.</p>
+      <button class="btn primary" data-net="enable">🌐 Hidupkan akses internet</button>
+      <p class="small">Atau dalam WiFi yang sama: <span class="url-box">${esc(sys.lan_url)}</span></p>`;
+  } else {
+    html = `<p class="muted">Komponen akses internet tidak dipasang. Guna WiFi yang sama:</p>
+      ${qrImg(sys.lan_url)}<div class="url-box">${esc(sys.lan_url)}</div>`;
+  }
+  if ($("#netBox").dataset.html !== html) { $("#netBox").innerHTML = html; $("#netBox").dataset.html = html; }
+}
+
+$("#phoneBtn").addEventListener("click", () => { renderNet(); $("#netDialog").showModal(); });
+$("#netClose").addEventListener("click", () => $("#netDialog").close());
+$("#netDialog").addEventListener("click", async (e) => {
+  const act = e.target.closest("[data-net]")?.dataset.net;
+  if (act === "copy") {
+    try { await navigator.clipboard.writeText(S.system.remote_url); toast("📋 Link disalin"); }
+    catch { toast(S.system.remote_url); }
+  } else if (act === "enable") {
+    try { setSystem(await api("/api/remote", { on: true })); } catch (err) { toast(err.message); }
+  }
+});
+
 function renderSystem() {
   const sys = S.system || {};
+  renderNet();
   if (!sys.lan_url) return;
-  const pasangUrl = sys.lan_url + "/pasang";
+  const baseUrl = sys.remote_url || sys.lan_url;
+  const pasangUrl = baseUrl + "/pasang";
 
   // --- App phone ---
   $("#phoneBox").innerHTML = (sys.downloads?.android ? `
       <ol class="steps">
-        <li>Imbas QR ini dengan <b>kamera phone</b> (phone mesti dalam WiFi sekolah) dan muat turun <b>app Android</b>.</li>
+        <li>Imbas QR ini dengan <b>kamera phone</b> dan muat turun <b>app Android</b>${sys.remote_url ? " (boleh guna WiFi lain atau data phone)" : " (phone mesti dalam WiFi sama)"}.</li>
       </ol>
       ${qrImg(pasangUrl)}
       <ol class="steps" start="2">
