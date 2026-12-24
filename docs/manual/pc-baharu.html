@@ -1,0 +1,70 @@
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><title>Panduan PC Baharu</title>
+<style>
+@page{size:A4;margin:14mm 15mm}
+*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font:10.5pt/1.5 Inter,"DejaVu Sans",sans-serif;color:#17202a;margin:0}
+header{display:flex;gap:5mm;align-items:center;border-bottom:2px solid #1f72ae;padding-bottom:4mm}
+header img{width:22mm}h1{font-size:17pt;color:#1f72ae;margin:0}header p{margin:1mm 0 0;color:#5d6b78}
+.step{border:1px solid #d9e0e6;border-radius:8px;padding:3mm 4mm;margin-top:4mm;break-inside:avoid}
+h2{font-size:12pt;margin:0 0 2mm}h2 span:not(.tag){display:inline-block;background:#1f72ae;color:#fff;border-radius:50%;width:7mm;height:7mm;text-align:center;line-height:7mm;margin-right:2mm;font-size:10pt}
+ol,ul{margin:0;padding-left:5mm}li{margin-bottom:.8mm}
+code{font-family:"DejaVu Sans Mono",monospace;font-size:9.5pt;background:#f4f6f8;border:1px solid #d9e0e6;border-radius:4px;padding:0 4px}
+table{width:100%;border-collapse:collapse;font-size:9pt;margin:2mm 0}th{background:#1f72ae;color:#fff;text-align:left;padding:1.2mm 2mm}td{border-bottom:1px solid #d9e0e6;padding:1.1mm 2mm}
+.note{background:#fff7e8;border-left:4px solid #b45309;border-radius:6px;padding:2mm 3mm;margin-top:2mm;font-size:9.5pt}
+.tag{font-size:8.5pt;font-weight:600;color:#1f72ae;background:#eaf3fa;border-radius:99px;padding:0 6px;margin-left:2mm}
+.check li{list-style:"☐  "}
+</style></head><body>
+<header><img src="../../branding/logo.png" alt=""><div><h1>Pasang PC Pelajar Baharu</h1>
+<p>Langkah demi langkah, sehingga PC boleh dihidupkan dari butang <b>⚡ Hidupkan semua</b></p></div></header>
+
+<div class="step"><h2><span>1</span>Tetapan BIOS <span class="tag">manual, sekali sahaja</span></h2>
+<ol><li>Hidupkan PC dan terus tekan <code>F2</code> atau <code>Del</code> berulang kali (HP biasanya <code>F10</code>, Lenovo <code>F1</code>).</li>
+<li>Cari tetapan Wake on LAN dan tukar kepada <b>Enabled</b>. Nama biasanya begini:</li></ol>
+<table><tr><th>Jenama</th><th>Biasanya di</th></tr>
+<tr><td>Dell</td><td>Power Management → Wake on LAN → <b>LAN Only</b></td></tr>
+<tr><td>HP</td><td>Advanced → Power-On Options → Remote Wakeup / S5 Wake on LAN</td></tr>
+<tr><td>Lenovo</td><td>Power → Wake on LAN / Automatic Power On</td></tr>
+<tr><td>Acer</td><td>Power → Wake on LAN</td></tr>
+<tr><td>ASUS</td><td>Advanced → APM Configuration → Power On By PCI-E</td></tr>
+<tr><td>Gigabyte / MSI</td><td>Power On By PCI-E / Resume By PCI-E</td></tr></table>
+<ol start="3"><li>Jika ada <b>ErP</b> atau <b>Deep Sleep</b>, tukar kepada <b>Disabled</b>.</li><li>Tekan <code>F10</code> untuk simpan dan keluar.</li></ol></div>
+
+<div class="step"><h2><span>2</span>Kabel rangkaian</h2>
+<ul><li>Sambung PC ke router/switch dengan <b>kabel LAN</b>. Wake-on-LAN tidak berfungsi melalui WiFi.</li>
+<li>Biarkan suis elektrik (plug) sentiasa hidup.</li></ul></div>
+
+<div class="step"><h2><span>3</span>Akaun Windows <span class="tag">log masuk sebagai Administrator</span></h2>
+<ol><li>Pastikan akaun Administrator cikgu <b>ada password</b> dan cikgu ingat password itu.</li>
+<li><b>Settings → Accounts → Other users → Add account</b>.</li>
+<li>Pilih <b>I don't have this person's sign-in information</b>, kemudian <b>Add a user without a Microsoft account</b>.</li>
+<li>Nama: <code>Pelajar</code> (guna nama sama di semua PC). <b>Biarkan password kosong</b>.</li>
+<li>Pastikan jenis akaun <b>Standard User</b>.</li>
+<li>Log keluar, masuk ke <code>Pelajar</code> sekali supaya Windows siapkan akaun, kemudian kembali ke akaun admin.</li></ol>
+<div class="note">Jika akaun itu sudah ada password, buka Command Prompt (Run as administrator) dan taip <code>net user Pelajar ""</code></div></div>
+
+<div class="step"><h2><span>4</span>Pasang agent <span class="tag">PC guru mesti hidup</span></h2>
+<ol><li>Di dashboard PC guru, buka <b>Tetapan → Pasang di PC pelajar</b> untuk melihat alamat dan <b>kod 6 digit</b>.</li>
+<li>Di PC pelajar (akaun admin), buka Chrome dan taip alamat itu, contohnya <code>192.168.110.37:8000/p</code></li>
+<li>Muat turun <b>Setup PC Pelajar</b> dan jalankan. Jika keluar "Windows protected your PC", tekan <b>More info → Run anyway</b>.</li>
+<li>Isi <b>Nama PC</b> (contoh <code>PC01</code>) dan <b>kod 6 digit</b>, kemudian tekan <b>Pasang</b>.</li>
+<li>PC itu akan muncul di tab <b>Makmal</b>.</li></ol>
+<div class="note"><b>Automatik:</b> semasa dipasang, agent menghidupkan tetapan Wake-on-LAN dalam Windows (kad rangkaian) dan mematikan Fast Startup. Selepas dipasang, akaun admin juga disekat; guna <b>Full Access</b> untuk PC itu jika cikgu perlu memasang program.</div></div>
+
+<div class="step"><h2><span>5</span>Tetapan di dashboard <span class="tag">sekali sahaja untuk semua PC</span></h2>
+<ol><li><b>Tetapan → Pilihan</b>: tanda <b>Sorok akaun Administrator</b> dan <b>Log masuk automatik ke akaun pelajar</b>.</li>
+<li>Nama akaun: <code>Pelajar</code>. Password: <b>kosong</b>. Tekan <b>Simpan Tetapan</b>.</li>
+<li>Tab <b>Makmal</b>: buat folder (contoh <i>Makmal Komputer 1</i>) dan seret PC baharu ke dalamnya.</li></ol></div>
+
+<div class="step"><h2><span>6</span>Uji PC itu</h2>
+<ul class="check"><li>Restart: PC terus masuk ke akaun <code>Pelajar</code> tanpa password.</li>
+<li>Buka youtube.com: disekat.</li>
+<li>Di dashboard, tekan kad PC → <b>Tutup PC</b>. Tunggu sehingga PC padam sepenuhnya.</li>
+<li>Tekan kad PC itu → <b>⚡ Hidupkan</b>. PC sepatutnya hidup dalam 1 minit.</li></ul>
+<p style="margin:2mm 0 0">Selepas semua lulus: buka folder makmal dan tekan <b>⚡ Hidupkan semua</b>.</p></div>
+
+<div class="step"><h2>Jika PC tidak mahu hidup</h2>
+<ul><li>Semak semula BIOS (Langkah 1), termasuk ErP / Deep Sleep.</li>
+<li>Lihat lampu pada port LAN ketika PC padam. Jika tiada lampu, kad rangkaian tidak bertenaga.</li>
+<li>PC mesti pernah muncul di dashboard sekurang-kurangnya sekali, dan PC guru dalam rangkaian yang sama.</li>
+<li>Sesetengah PC atau adapter rangkaian USB tidak menyokong Wake-on-LAN.</li></ul></div>
+</body></html>
