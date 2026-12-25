@@ -61,8 +61,12 @@ async function api(path, body) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   };
   const res = await fetch(path, { credentials: "same-origin", ...opts });
-  if (res.status === 401) { showLogin(); throw new Error("Sila log masuk"); }
   const data = await res.json().catch(() => ({}));
+  // 401 semasa log masuk = password salah (mesej dari server). 401 di tempat lain = sesi sudah tamat.
+  if (res.status === 401 && path !== "/api/login") {
+    showLogin("Sesi log masuk sudah tamat. Sila masukkan password sekali lagi.");
+    throw new Error("Sesi log masuk sudah tamat");
+  }
   if (!res.ok) throw new Error(data.detail || `Ralat ${res.status}`);
   return data;
 }
@@ -121,7 +125,8 @@ function targetLabel() {
 }
 
 // ================= Log masuk =================
-function showLogin() {
+function showLogin(note = "") {
+  $("#loginError").textContent = note;
   $("#app").classList.add("hidden");
   $("#setup").classList.add("hidden");
   $("#login").classList.remove("hidden");
@@ -177,7 +182,7 @@ function connectWs() {
   ws.onmessage = (e) => (typeof e.data === "string" ? onMessage(JSON.parse(e.data)) : onFrame(e.data));
   ws.onclose = (e) => {
     setConn(false);
-    if (e.code === 4401) { showLogin(); return; }
+    if (e.code === 4401) { showLogin("Sesi log masuk sudah tamat. Sila masukkan password sekali lagi."); return; }
     setTimeout(async () => {
       try { await start(); } catch { connectWs(); }
     }, 3000);

@@ -266,6 +266,23 @@ def test_lock_and_message(client):
         assert msg["on"] is True and msg["message"] == "Dengar!"
         client.post("/api/message", json={"targets": "*", "text": "Hai"})
         assert recv_until(ui, "message")["text"] == "Hai"
+    # PC yang bersambung semula semasa dikunci dapat mesej guru yang sama
+    with agent(client, "PC10", "ui") as ui:
+        assert recv_until(ui, "lock")["message"] == "Dengar!"
+
+
+def test_session_survives_server_restart(tmp_path):
+    cfg = dict(CFG, db_path=str(tmp_path / "pcmm.db"))
+    kw = dict(enable_telegram=False, enable_network=False, downloads_dir=tmp_path, app_dir=tmp_path)
+    with TestClient(create_app(dict(cfg), **kw)) as c:
+        login(c)
+        token = c.cookies.get("pcmm_session")
+    with TestClient(create_app(dict(cfg), **kw)) as c:  # server dimulakan semula
+        c.cookies.set("pcmm_session", token)
+        assert c.get("/api/state").status_code == 200
+        c.post("/api/logout")
+        c.cookies.set("pcmm_session", token)
+        assert c.get("/api/state").status_code == 401
 
 
 def test_telegram_power_needs_confirmation(client):
