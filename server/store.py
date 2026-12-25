@@ -1,6 +1,7 @@
 """Penyimpanan data (SQLite) untuk PC Monitor Master."""
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
@@ -92,6 +93,9 @@ class Store:
                 CREATE TABLE IF NOT EXISTS known_pcs (
                     pc TEXT PRIMARY KEY, data TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    token_hash TEXT PRIMARY KEY, expires REAL NOT NULL
+                );
                 """
             )
             self._db.commit()
@@ -166,6 +170,45 @@ class Store:
             if pc in g["pcs"]:
                 g["pcs"].remove(pc)
         self.save_groups(groups)
+
+    # ---------- sesi log masuk dashboard (kekal selepas restart) ----------
+    # Hanya hash token disimpan, jadi fail database tidak boleh dipakai untuk log masuk.
+    @staticmethod
+    def _token_hash(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def add_session(self, token: str, expires: float) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
+            self._db.execute(
+                "INSERT OR REPLACE INTO sessions(token_hash, expires) VALUES(?, ?)",
+                (self._token_hash(token), expires),
+            )
+            self._db.commit()
+
+    def session_valid(self, token: str) -> bool:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT expires FROM sessions WHERE token_hash=?", (self._token_hash(token),)
+            ).fetchone()
+        if not row:
+            return False
+        if row["expires"] < time.time():
+            self.drop_session(token)
+            return False
+        return True
+
+    def drop_session(self, token: str) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM sessions WHERE token_hash=?", (self._token_hash(token),))
+            self._db.commit()
+
+    def drop_other_sessions(self, keep: str | None) -> None:
+        with self._lock:
+            self._db.execute(
+                "DELETE FROM sessions WHERE token_hash != ?", (self._token_hash(keep or ""),)
+            )
+            self._db.commit()
 
     # ---------- folder (kumpulan PC) ----------
     def get_groups(self) -> list[dict[str, Any]]:

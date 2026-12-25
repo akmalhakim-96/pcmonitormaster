@@ -36,6 +36,7 @@ except ImportError:  # pragma: no cover
 log = logging.getLogger("pcmm")
 SESSION_COOKIE = "pcmm_session"
 SESSION_TTL = 30 * 86400
+LOCK_MESSAGE = "Sila pandang ke hadapan 👀"
 APP_ALERT_COOLDOWN = 300  # saat; elak spam alert untuk app yang sama
 FRAME_ACK_TIMEOUT = 1.5  # saat; jika dashboard lambat, teruskan strim
 QUALITY_RANK = {"low": 0, "med": 1, "high": 2}
@@ -350,11 +351,10 @@ class Hub:
     async def lock(self, targets: Any, on: bool, message: str = "") -> list[str]:
         names = self.resolve_targets(targets)
         for name in names:
-            self.pc(name)["locked"] = on
-            await self.send_agent(name, "ui", {
-                "type": "lock", "on": on,
-                "message": message or "Sila pandang ke hadapan 👀",
-            })
+            info = self.pc(name)
+            info["locked"] = on
+            info["lock_message"] = message or LOCK_MESSAGE
+            await self.send_agent(name, "ui", {"type": "lock", "on": on, "message": info["lock_message"]})
             await self.pc_changed(name)
         await self.event(None, "lock" if on else "unlock", {"count": len(names)})
         return names
@@ -494,7 +494,6 @@ def create_app(
                 await hub.send_agent(r, "service", {"type": "wake", "macs": macs})
         await hub.event(None, "wake", {"count": len(woken), "no_mac": len(no_mac)})
         return {"ok": True, "pcs": woken, "no_mac": no_mac}
-    sessions: dict[str, float] = {}
     failures: dict[str, list[float]] = {}
     net: dict[str, Any] = {"tunnel": None, "discovery": None}
 
@@ -670,11 +669,7 @@ def create_app(
     def is_logged_in(token: str | None) -> bool:
         if not token:
             return False
-        expiry = sessions.get(token)
-        if not expiry or expiry < time.time():
-            sessions.pop(token, None)
-            return False
-        return True
+        return store.session_valid(token)
 
     def require_login(request: Request) -> None:
         if not is_logged_in(request.cookies.get(SESSION_COOKIE)):
@@ -682,7 +677,7 @@ def create_app(
 
     def new_session(request: Request, response: Response) -> None:
         token = secrets.token_urlsafe(32)
-        sessions[token] = time.time() + SESSION_TTL
+        store.add_session(token, time.time() + SESSION_TTL)  # disimpan dalam database: kekal selepas server restart
         response.set_cookie(
             SESSION_COOKIE, token, max_age=SESSION_TTL, httponly=True, samesite="lax",
             secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
@@ -727,7 +722,7 @@ def create_app(
 
     @app.post("/api/logout")
     async def logout(request: Request, response: Response):
-        sessions.pop(request.cookies.get(SESSION_COOKIE, ""), None)
+        store.drop_session(request.cookies.get(SESSION_COOKIE, ""))
         response.delete_cookie(SESSION_COOKIE)
         return {"ok": True}
 
@@ -742,10 +737,7 @@ def create_app(
             raise HTTPException(400, f"Password mesti sekurang-kurangnya {MIN_PASSWORD} aksara")
         cfg.pop("dashboard_password", None)
         cfg.update_and_save(dashboard_password_hash=C.hash_password(new))
-        current = request.cookies.get(SESSION_COOKIE)
-        for tok in list(sessions):  # log keluar semua peranti lain
-            if tok != current:
-                sessions.pop(tok, None)
+        store.drop_other_sessions(request.cookies.get(SESSION_COOKIE))  # log keluar semua peranti lain
         return {"ok": True}
 
     # ---------- API dashboard ----------
@@ -1179,7 +1171,7 @@ def create_app(
         info["last_seen"] = time.time()
         await ws.send_json(hub.policy_for(name))
         if role == "ui" and info["locked"]:
-            await ws.send_json({"type": "lock", "on": True, "message": "Sila pandang ke hadapan 👀"})
+            await ws.send_json({"type": "lock", "on": True, "message": info.get("lock_message") or LOCK_MESSAGE})
         if not was_online:
             await hub.event(name, "online", {})
         await hub.pc_changed(name)
